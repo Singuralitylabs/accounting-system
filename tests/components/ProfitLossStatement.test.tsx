@@ -120,6 +120,7 @@ const report = (withTeamBreakdown: boolean): PLReportType => ({
       }),
     ],
   },
+  stripe: { sales: 0, refunds: 0, revenue: 0, fee: 0, byTarget: [] },
   adminCostTotal: 25000,
   ordinaryProfit: 105000,
   byTeam: withTeamBreakdown
@@ -267,6 +268,63 @@ describe("ProfitLossStatement のサマリーカードと損益計算書（Issue
     expect(screen.queryByText("経理追加収支")).not.toBeInTheDocument();
     expect(screen.queryByText("経理追加収支（支出）")).not.toBeInTheDocument();
     expect(plRow("管理費合計")).not.toHaveTextContent("定期費用");
+  });
+
+  it("Stripe 決済は粗利の内訳、手数料は管理費の内訳に表示し、未振り分けを警告する", () => {
+    const stripeLine = {
+      paymentId: 1,
+      name: "体験会",
+      team: "シンラボ",
+      matterId: 5,
+      matterTitle: "体験会案件",
+    };
+    renderWithMantine(
+      <Controlled
+        withTeamBreakdown
+        value={{
+          ...report(true),
+          stripe: {
+            sales: 5000,
+            refunds: -1000,
+            revenue: 4000,
+            fee: 180,
+            byTarget: [
+              {
+                team: "シンラボ",
+                matterId: 5,
+                matterTitle: "体験会案件",
+                sales: 5000,
+                refunds: -1000,
+                fee: 180,
+                lines: [
+                  { ...stripeLine, sourceType: "stripe_sale", amount: 5000 },
+                  { ...stripeLine, sourceType: "stripe_refund", amount: -1000 },
+                  { ...stripeLine, sourceType: "stripe_fee", amount: 180 },
+                ],
+              },
+            ],
+          },
+          stripeUnassigned: { count: 2, amount: 8000 },
+        }}
+      />,
+    );
+    const revenueRow = plRow("Stripe 決済");
+    expect(revenueRow).toHaveTextContent("（決済 ￥5,000 − 返金 ￥1,000）");
+    expect(revenueRow).toHaveTextContent("￥4,000");
+    fireEvent.click(
+      within(revenueRow).getByRole("button", { expanded: false }),
+    );
+    expect(plRow("シンラボ / 体験会案件")).toHaveTextContent("￥4,000");
+    expect(plRow("支払手数料（Stripe）")).toHaveTextContent("￥180");
+    expect(plRow("管理費合計")).toHaveTextContent("支払手数料（Stripe） ￥180");
+    expect(
+      screen.getByText(
+        "チームに振り分けられていない Stripe 決済が 2 件あります",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Stripe 決済の未振り分け" }),
+    ).toHaveAttribute("href", "/stripe-payments?tab=unassigned");
   });
 
   it("独立した経理追加収支の表は表示しない", () => {

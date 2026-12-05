@@ -1064,6 +1064,86 @@ export type Database = {
         }
         Relationships: []
       }
+      stripe_item_mappings: {
+        Row: {
+          id: number
+          inserted_at: string
+          item_name: string
+          matter_id: number | null
+          price_id: string | null
+          product_id: string
+          team: string
+          updated_at: string
+        }
+        Insert: {
+          id?: never
+          inserted_at?: string
+          item_name: string
+          matter_id?: number | null
+          price_id?: string | null
+          product_id: string
+          team: string
+          updated_at?: string
+        }
+        Update: {
+          id?: never
+          inserted_at?: string
+          item_name?: string
+          matter_id?: number | null
+          price_id?: string | null
+          product_id?: string
+          team?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_item_mappings_matter_id_fkey"
+            columns: ["matter_id"]
+            isOneToOne: false
+            referencedRelation: "matters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_payment_assignments: {
+        Row: {
+          inserted_at: string
+          matter_id: number | null
+          payment_id: number
+          team: string
+          updated_at: string
+        }
+        Insert: {
+          inserted_at?: string
+          matter_id?: number | null
+          payment_id: number
+          team: string
+          updated_at?: string
+        }
+        Update: {
+          inserted_at?: string
+          matter_id?: number | null
+          payment_id?: number
+          team?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_payment_assignments_matter_id_fkey"
+            columns: ["matter_id"]
+            isOneToOne: false
+            referencedRelation: "matters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stripe_payment_assignments_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "stripe_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stripe_payment_items: {
         Row: {
           amount: number
@@ -1259,6 +1339,17 @@ export type Database = {
         Returns: {
           id: number
           name: string
+        }[]
+      }
+      get_stripe_pl_payments: {
+        Args: { p_end: string; p_start: string }
+        Returns: {
+          amount: number
+          fee: number | null
+          id: number
+          items: Json
+          paid_at: string
+          refunds: Json
         }[]
       }
       replace_budget_declaration_reminder_days: {

@@ -72,6 +72,7 @@ const rows = (
   recurringCosts: [],
   extraEntries: [],
   adjustments: [],
+  stripe: { payments: [], mappings: [], assignments: [] },
   labels: [],
   closings: closed
     ? new Map([

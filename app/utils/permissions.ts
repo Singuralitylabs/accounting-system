@@ -75,6 +75,9 @@ export const PL_CLOSING_WRITE_CLASSES: Role[] = ["accounting", "admin"];
 // settings, all-team budget writes). Change the DB policies and this together.
 export const ACCOUNTING_ROLES: Role[] = ["accounting", "admin"];
 
+// Matches stripe_item_mappings / stripe_payment_assignments RLS (write: accounting / admin).
+export const STRIPE_ASSIGNMENT_WRITE_CLASSES: Role[] = ACCOUNTING_ROLES;
+
 // Closing/reopening a month of budget declarations. Matches budget_declaration_closings RLS
 // (write: accounting / admin); teamleaders may only view the closing state.
 export const BUDGET_CLOSING_WRITE_CLASSES: Role[] = ACCOUNTING_ROLES;
@@ -150,8 +153,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/stripe-payments",
     label: "Stripe 決済",
-    description:
-      "Stripe で受けた決済（単発・サブスク）と返金・手数料を確認します",
+    description: "Stripe で受けた決済を確認し、チーム・案件に振り分けます",
   },
   {
     href: "/dashboard",

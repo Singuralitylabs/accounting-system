@@ -29,7 +29,14 @@ import {
   stripClosingLineIds,
 } from "../profitLossClosing";
 import { annotateDiffMoves, diffKeyOf } from "../profitLossDiff";
-import { toFirstOfMonth } from "../formatter";
+import { addMonths, toFirstOfMonth } from "../formatter";
+import {
+  StripeItemMappingRow,
+  StripePLSource,
+  StripePaymentAssignmentRow,
+  isStripeSourceType,
+  parseStripePLPayment,
+} from "../stripeAssignment";
 import { createServerSupabase } from "./clients";
 import { fetchClosedMonthKeys } from "./closedMonthsQuery";
 import { fetchAllByIds, fetchAllPages } from "./paging";
@@ -48,6 +55,7 @@ export type LiveSourceRows = {
   recurringCosts: RecurringCostType[];
   extraEntries: ExtraEntryType[];
   adjustments: ProfitLossAdjustmentType[];
+  stripe: StripePLSource;
 };
 
 export type ReportSourceRows = LiveSourceRows & {
@@ -115,25 +123,65 @@ export const fetchLiveSourceRows = async (
       .limit(limit),
   );
 
+  // Stripe: payments come through get_stripe_pl_payments (no customer data, readable by
+  // teamleaders); mappings / assignments are read whole because they are small and any of them
+  // may route a payment of the period. Bounds are JST month starts.
+  const stripeStart = new Date(`${period.startMonth}-01T00:00:00+09:00`).toISOString();
+  const stripeEnd = new Date(
+    `${addMonths(period.endMonth, 1)}-01T00:00:00+09:00`,
+  ).toISOString();
+  const stripePaymentQuery = fetchAllPages((afterId, limit) =>
+    supabase
+      .rpc("get_stripe_pl_payments", { p_start: stripeStart, p_end: stripeEnd })
+      .gt("id", afterId)
+      .order("id", { ascending: true })
+      .limit(limit),
+  );
+  const stripeMappingQuery = fetchAllPages((afterId, limit) =>
+    supabase
+      .from("stripe_item_mappings")
+      .select("id, product_id, price_id, team, matter_id, matters(title)")
+      .gt("id", afterId)
+      .order("id", { ascending: true })
+      .limit(limit),
+  );
+  const stripeAssignmentQuery = fetchAllPages((afterId, limit) =>
+    supabase
+      .from("stripe_payment_assignments")
+      .select("id:payment_id, payment_id, team, matter_id, matters(title)")
+      .gt("payment_id", afterId)
+      .order("payment_id", { ascending: true })
+      .limit(limit),
+  );
+
   const [
     businessResult,
     costResult,
     recurringResult,
     extraResult,
     adjustmentResult,
+    stripePaymentResult,
+    stripeMappingResult,
+    stripeAssignmentResult,
   ] = await Promise.all([
     businessQuery,
     costQuery,
     recurringQuery,
     extraQuery,
     adjustmentQuery,
+    stripePaymentQuery,
+    stripeMappingQuery,
+    stripeAssignmentQuery,
   ]);
   const error =
     businessResult.error ??
     costResult.error ??
     recurringResult.error ??
     extraResult.error ??
-    adjustmentResult.error;
+    adjustmentResult.error ??
+    stripePaymentResult.error ??
+    stripeMappingResult.error ??
+    stripeAssignmentResult.error;
   if (error) {
     console.error("損益レポートのデータ取得に失敗しました:", error);
     return null;
@@ -144,6 +192,12 @@ export const fetchLiveSourceRows = async (
     recurringCosts: recurringResult.data ?? [],
     extraEntries: extraResult.data ?? [],
     adjustments: adjustmentResult.data ?? [],
+    stripe: {
+      payments: (stripePaymentResult.data ?? []).map(parseStripePLPayment),
+      mappings: (stripeMappingResult.data ?? []) as StripeItemMappingRow[],
+      assignments: (stripeAssignmentResult.data ??
+        []) as unknown as StripePaymentAssignmentRow[],
+    },
   };
 };
 
@@ -543,7 +597,10 @@ export const fetchDiffMoveContext = async (
   const matterColumns = "matter_id, matters!inner(start_date, is_fixed, is_completed)";
   const removedBusinessIds = idsOf(removed, "business");
   const removedCostIds = idsOf(removed, "cost");
-  const addedIds = added.map((diff) => diff.sourceId);
+  // Stripe lines never move between months, so only matter lines need the move lookup.
+  const addedIds = added
+    .filter((diff) => !isStripeSourceType(diff.sourceType))
+    .map((diff) => diff.sourceId);
   // Chunk and page ids (fetchAllByIds) so mass diffs (e.g. bulk send-back) are not cut off by max_rows.
   const [businessResult, costResult, otherLinesResult, closingsResult] =
     await Promise.all([

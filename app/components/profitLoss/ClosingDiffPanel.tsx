@@ -32,6 +32,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   FaChevronDown,
   FaChevronRight,
@@ -66,12 +67,25 @@ const diffNote = (diff: ClosingDiff): string | null => {
         return "下書きに戻された";
       case "deleted":
         return "削除された";
+      case "stripe_excluded":
+        return "未振り分けに戻った、または返金が取り消された";
       default:
         return null;
     }
   }
   return null;
 };
+
+const SOURCE_TYPE_LABELS: Record<ClosingDiff["sourceType"], string> = {
+  business: "売上",
+  cost: "案件費用",
+  stripe_sale: "Stripe 決済",
+  stripe_refund: "Stripe 返金",
+  stripe_fee: "支払手数料（Stripe）",
+};
+
+const isStripeDiff = (diff: ClosingDiff) =>
+  diff.sourceType !== "business" && diff.sourceType !== "cost";
 
 const stateText = (state: ClosingDiff["before"]) =>
   state ? formatCurrency(state.actualAmount) : "-";
@@ -310,19 +324,23 @@ const ClosingDiffPanel = ({ report, loadingMatterId, onShowMatter }: Props) => {
                     </Tooltip>
                   )}
                 </Table.Td>
-                <Table.Td>
-                  {diff.sourceType === "business" ? "売上" : "案件費用"}
-                </Table.Td>
+                <Table.Td>{SOURCE_TYPE_LABELS[diff.sourceType]}</Table.Td>
                 <Table.Td>
                   {beforeTeam && afterTeam && beforeTeam !== afterTeam
                     ? `${beforeTeam} → ${afterTeam}`
                     : (afterTeam ?? beforeTeam)}
                 </Table.Td>
                 <Table.Td>
-                  <span className="text-xs text-gray-500 mr-1">
-                    #{diff.matterId}
-                  </span>
-                  {diff.matterTitle}
+                  {isStripeDiff(diff) && diff.matterId === 0 ? (
+                    <span className="text-gray-500">案件なし</span>
+                  ) : (
+                    <>
+                      <span className="text-xs text-gray-500 mr-1">
+                        #{diff.matterId}
+                      </span>
+                      {diff.matterTitle}
+                    </>
+                  )}
                   {beforeCategory &&
                     afterCategory &&
                     beforeCategory !== afterCategory && (
@@ -356,14 +374,25 @@ const ClosingDiffPanel = ({ report, loadingMatterId, onShowMatter }: Props) => {
                   </Table.Td>
                 )}
                 <Table.Td>
-                  <Button
-                    size="xs"
-                    variant="light"
-                    loading={loadingMatterId === diff.matterId}
-                    onClick={() => onShowMatter(diff.matterId)}
-                  >
-                    案件を表示
-                  </Button>
+                  {isStripeDiff(diff) ? (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      component={Link}
+                      href="/stripe-payments?tab=assignments"
+                    >
+                      振り分けを表示
+                    </Button>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      loading={loadingMatterId === diff.matterId}
+                      onClick={() => onShowMatter(diff.matterId)}
+                    >
+                      案件を表示
+                    </Button>
+                  )}
                 </Table.Td>
               </Table.Tr>
             );
@@ -388,7 +417,8 @@ const ClosingDiffPanel = ({ report, loadingMatterId, onShowMatter }: Props) => {
           className="mb-2"
         >
           <Text size="sm" className="mb-2">
-            確定後に案件が変更されました。損益計算書（確定値）にはまだ反映されていません。反映する変更、または見送る変更を選んでください。
+            確定後に案件または Stripe
+            決済の振り分けが変更されました。損益計算書（確定値）にはまだ反映されていません。反映する変更、または見送る変更を選んでください。
           </Text>
           {diffTable(diffs.pending, selected, setSelected, false)}
           {selectedDiffs.length > 0 && (

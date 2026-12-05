@@ -43,12 +43,14 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 | stripe_payment_items             | Stripe 決済の明細（商品・価格・項目名）                                                          |
 | stripe_refunds                   | Stripe の返金                                                                                    |
 | stripe_disputes                  | Stripe のチャージバック                                                                          |
+| stripe_item_mappings             | Stripe の商品（価格）ID → チーム・案件の振り分け表                                               |
+| stripe_payment_assignments       | Stripe 決済 1 件単位のチーム・案件の割り当て（振り分け表より優先）                               |
 | budget_recurring_items           | 事前収支申告の定期明細マスタ（新規申告作成時に明細へ展開）                                       |
 | profit_loss_adjustments          | 損益調整（案件・定期費用の実績額修正の差分）                                                     |
 | profit_loss_labels               | 損益計算書上の表示タイトル（案件・明細名の上書き）                                               |
 | profit_loss_closings             | 月次収支確定のヘッダ（行があれば確定済みの月）                                                   |
 | profit_loss_closing_lines        | 月次収支確定の明細（確定時点のスナップショット）                                                 |
-| profit_loss_closing_dismissals   | 確定後の案件変更の見送り記録                                                                     |
+| profit_loss_closing_dismissals   | 確定後の変更（案件・Stripe 決済）の見送り記録                                                    |
 
 列挙型は `information_category`（basic_info / business_info / cost_info。`select_option_types.category`）のみ。
 
@@ -147,7 +149,9 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 
 ### 3.16 profit_loss_closing_lines テーブル
 
-確定時点の案件の売上・費用、管理費、経理追加収支を 1 行ずつ保持するスナップショット（実績額・調整額・調整理由を含む）。`(closing_id, source_type, source_id)` が UNIQUE。`source_type` は business / cost / recurring_cost / extra_entry。CHECK で種別ごとに必要な列が揃っていることを担保する。
+確定時点の案件の売上・費用、管理費、経理追加収支、Stripe 決済を 1 行ずつ保持するスナップショット（実績額・調整額・調整理由を含む）。`(closing_id, source_type, source_id)` が UNIQUE。`source_type` は business / cost / recurring_cost / extra_entry / stripe_sale / stripe_refund / stripe_fee。CHECK で種別ごとに必要な列が揃っていることを担保する。
+
+- Stripe の行（migration 48）は `source_id` が `stripe_payments.id` で、決済 1 件ごとに売上（stripe_sale、プラス）・その月の返金の合計（stripe_refund、マイナス）・手数料（stripe_fee、管理費。`item` は「支払手数料」）を持つ。`category` は常に `Stripe`（差分は金額とチームで比較するため、行ごとに変えない）。`matter_id` / `matter_title` は案件に振り分けたときだけ（揃って NULL か揃って非 NULL）。
 
 - `source_id` / `matter_id` / `matter_user_id` には FK を張らない（元の行や案件が消えても確定値を残すため）。
 - JSON 1 カラムにせず正規化しているのは、チームリーダー向けの行単位 RLS（`team` / `matter_user_id`）と、確定後の変更検知（3.17）の明細単位の突き合わせ・反映のため。
@@ -156,7 +160,7 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 
 ### 3.17 profit_loss_closing_dismissals テーブル
 
-確定後の案件変更（確定明細とライブ集計の差分）のうち、経理が「見送る」とした明細ごとの記録。見送った時点のライブの状態（`live_*`）を保持し、現在のライブと一致する間だけ「見送り済み」としてアラート・件数から外す。差分の算出は `app/utils/profitLossDiff.ts`（純粋関数）で行う。`source_type` は business / cost のみ。`(closing_id, source_type, source_id)` が UNIQUE（再見送りは upsert）。
+確定後の案件変更（確定明細とライブ集計の差分）のうち、経理が「見送る」とした明細ごとの記録。見送った時点のライブの状態（`live_*`）を保持し、現在のライブと一致する間だけ「見送り済み」としてアラート・件数から外す。差分の算出は `app/utils/profitLossDiff.ts`（純粋関数）で行う。`source_type` は business / cost と Stripe の 3 種別（migration 48）。`(closing_id, source_type, source_id)` が UNIQUE（再見送りは upsert）。
 
 見送り記録は、反映（`apply_profit_loss_closing_diffs`）・確定解除（CASCADE）・確定の取り直し（`save_profit_loss_closing`）で削除される。差分が解消した明細の記録は残るが表示には使われない。
 
@@ -169,13 +173,22 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 
 ### 3.19 stripe\_\* テーブル（Stripe 決済の取り込み）
 
-Stripe の決済を閲覧するための取り込み先（migration 47。仕様は `docs/specification.md` 4.21）。書き込むのは Webhook ルート（`app/api/stripe/webhook/route.ts`）とバックフィル（`scripts/stripe-backfill.ts`）だけで、どちらも service role。既存の売上（business / extra_entries）・損益計算書とは連動しない。金額は JPY の整数（Stripe の `amount` そのまま）。
+Stripe の決済を閲覧するための取り込み先（migration 47。仕様は `docs/specification.md` 4.21）。書き込むのは Webhook ルート（`app/api/stripe/webhook/route.ts`）とバックフィル（`scripts/stripe-backfill.ts`）だけで、どちらも service role。既存の売上（business / extra_entries）には行を作らず、損益計算書には振り分け（3.20）を通じて計上する。金額は JPY の整数（Stripe の `amount` そのまま）。
 
 - `stripe_payments`: 1 決済 = 1 行。`(source_type, source_id)` が UNIQUE で、単発決済は Checkout Session、サブスク・請求書払いは Invoice、どちらにも紐づかない決済は PaymentIntent の ID をキーにする（`payment_intent.succeeded` は Checkout・請求書の決済でも届くため、取り込み側で所属先を引いてから保存し、二重計上を防ぐ）。`payment_intent_id` は部分 UNIQUE で、同じ決済が別の所属先で二重に入ると保存が失敗する（取り込み側の所属先解決の不具合を黙って二重計上しないための保険）。`fee` の NULL は「未確定」で 0 円とは区別する（請求書は支払いが複数あれば合計）。`amount` は Stripe 経由の支払額で、請求書の Stripe 外の支払分は含めない。顧客情報は `customer_name` と `customer_id` だけ（メール等は意図的に保存しない）。`currency` は CHECK で `jpy` に限定。
 - 保存は `upsert_stripe_payment(p_payment, p_items)`（SECURITY INVOKER、service role のみ EXECUTE）で、決済の upsert と明細の全置換を 1 トランザクションで行う。再送で `fee` / `customer_name` などが NULL のときは既存値を残す。
-- `stripe_payment_items`: 決済の明細。フェーズ 2 でチーム・案件の振り分けに使う。Checkout の明細は割引・税込後の額だが、請求書の明細は割引前・外税抜きの額のため、明細の合計は決済額と一致しないことがある（振り分けで按分するときに注意）。毎回全置換するので明細の行 ID は安定しない（明細に別テーブルから FK を張るときは見直す）。
+- `stripe_payment_items`: 決済の明細。商品・価格 ID でチーム・案件に振り分ける（3.20）。Checkout の明細は割引・税込後の額だが、請求書の明細は割引前・外税抜きの額のため、明細の合計は決済額と一致しないことがある（損益計算書は明細を按分せず、決済額を 1 つの振り分け先に計上する）。毎回全置換するので明細の行 ID は安定しない（明細に別テーブルから FK を張るときは見直す）。
 - `stripe_refunds` / `stripe_disputes`: Stripe の返金・チャージバック ID が主キー。元の決済が未登録なら、取り込み側が先に決済を取り込んでから保存する（到着順に依存しない）。
 - `stripe_events`: 受信したイベント ID と処理結果（processed / ignored / failed）。processed / ignored の再送は何もしない。ペイロードは個人情報を含みうるため保存しない。
+
+### 3.20 Stripe 決済の振り分け（stripe_item_mappings / stripe_payment_assignments）
+
+Stripe 決済をチーム・案件に振り分け、損益計算書に計上するための表（migration 48。仕様は `docs/specification.md` 4.21.4 / 4.16.2）。振り分けの解決（決済単位 → 価格単位 → 商品単位。明細がすべて同じ振り分け先のときだけ）は TypeScript（`app/utils/stripeAssignment.ts`）で行い、SQL に持たない。
+
+- `stripe_item_mappings`: 商品 ID（`price_id` が NULL なら商品のすべての価格）→ チーム（必須）・案件（任意）。商品単位の行は商品ごとに 1 つ、価格単位の行は価格ごとに 1 つ（部分 UNIQUE）。`item_name` は登録時の項目名で表示用。
+- `stripe_payment_assignments`: 決済 1 件単位の割り当て（`payment_id` が主キー、決済の削除で CASCADE）。振り分け表で解決できない決済と例外用。
+- 両表とも `matter_id` は matters への FK（`ON DELETE SET NULL`）で、案件を削除してもチームの振り分けは残る。`stripe_payment_items` は再送のたびに全置換され行 ID が安定しないため、明細ではなく商品・価格 ID と決済 ID に紐づける。
+- 損益計算書は振り分けを変えると過去の月にも遡って変わる。確定済みの月は確定明細（3.16）から表示し、振り分けの変更は確定後の変更として検知する（3.17）。
 
 ## 4. 列挙型
 
@@ -383,7 +396,7 @@ RLS の `is_pl_month_closed` は文のスナップショットで評価される
 
 関数はいずれも SECURITY DEFINER・`SET search_path = ''`で、先頭で経理・管理者でなければ `FORBIDDEN`（42501）。値は Server Action がサーバ側でライブ集計し直して渡す。Server Action は画面で見ていた明細の状態（在否・実績額・チーム・分類）も受け取り、現在の状態と食い違えば反映・見送りを拒否する（利用者が見ていない変更を反映・見送りしない）。
 
-- `apply_profit_loss_closing_diffs(p_target_month, p_upsert_lines, p_delete_keys)`: 反映。確定ヘッダを `FOR UPDATE` でロック（未確定なら `NOT_CLOSED`）し、選択明細を確定明細へ upsert / delete、該当する見送り記録を削除、反映者・反映日時を更新する（確定者・確定日時は保持）。business / cost のみ。
+- `apply_profit_loss_closing_diffs(p_target_month, p_upsert_lines, p_delete_keys)`: 反映。確定ヘッダを `FOR UPDATE` でロック（未確定なら `NOT_CLOSED`）し、選択明細を確定明細へ upsert / delete、該当する見送り記録を削除、反映者・反映日時を更新する（確定者・確定日時は保持）。business / cost と Stripe の 3 種別のみ（migration 48 で追加）。
 - `dismiss_profit_loss_closing_diffs(p_target_month, p_dismissals)`: 見送り。その時点のライブの状態を見送った人・日時とともに upsert する。
 - `undo_profit_loss_closing_dismissals(p_target_month, p_keys)`: 見送りの取り消し（未処理の差分に戻す）。
 
@@ -397,7 +410,12 @@ admin / accounting のみ SELECT / UPDATE（5.10 と同じ構成）。INSERT / D
 
 ### 5.18 stripe\_\* テーブル
 
-admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは無く、`authenticated` からの書き込み権限も REVOKE している（書き込みは service role だけ）。チームリーダーにも見せない（顧客名を含むため。損益計算書への反映後の範囲は Issue #266 で決める）。`upsert_stripe_payment` の EXECUTE は service role のみ。
+admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは無く、`authenticated` からの書き込み権限も REVOKE している（書き込みは service role だけ）。チームリーダーにも見せない（顧客名を含むため）。`upsert_stripe_payment` の EXECUTE は service role のみ。
+
+### 5.19 Stripe 決済の振り分けと損益計算書用の取得（migration 48）
+
+- `stripe_item_mappings` / `stripe_payment_assignments`: SELECT は admin / accounting とチームリーダー（損益計算書で振り分けを解決するため。顧客情報は持たない）。INSERT / UPDATE / DELETE は admin / accounting のみ。
+- `get_stripe_pl_payments(p_start, p_end)`: 期間内に決済または返金があった決済の金額・手数料・明細（商品 ID・価格 ID・項目名）・返金を返す。チームリーダーは stripe_payments を読めないため SECURITY DEFINER で、顧客名・顧客 ID は返さない。admin / accounting / チームリーダー以外には 0 行を返す（エラーにしない）。anon は EXECUTE 不可。
 
 ## 6. トリガー
 

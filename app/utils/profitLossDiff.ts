@@ -1,7 +1,8 @@
 // Detects post-closing changes by matching closing lines against live lines on
-// (source_type, source_id); no DB triggers or change flags. Only matter sales/cost lines are
-// covered (recurring cost changes never reach closed months; adjustments and extra entries are
-// locked while closed).
+// (source_type, source_id); no DB triggers or change flags. Matter sales/cost lines and Stripe lines
+// are covered (recurring cost changes never reach closed months; adjustments and extra entries are
+// locked while closed). Stripe lines change when the assignment changes or a payment / refund /
+// fee arrives late.
 
 import {
   ClosingDiff,
@@ -17,7 +18,29 @@ import {
   RemovedReason,
 } from "../types/types";
 import { LabelIndex, buildLabelIndex } from "./profitLossLogic";
+import {
+  STRIPE_FEE_ITEM,
+  STRIPE_LINE_CATEGORY,
+  isStripeSourceType,
+} from "./stripeAssignment";
 import { addMonths } from "./formatter";
+
+const DIFF_SOURCE_TYPES: ReadonlySet<string> = new Set<DiffSourceType>([
+  "business",
+  "cost",
+  "stripe_sale",
+  "stripe_refund",
+  "stripe_fee",
+]);
+
+export const isDiffSourceType = (value: unknown): value is DiffSourceType =>
+  typeof value === "string" && DIFF_SOURCE_TYPES.has(value);
+
+// Revenue-side diff types; stripe_fee is admin cost and cost is matter cost.
+const isRevenueDiff = (sourceType: DiffSourceType) =>
+  sourceType === "business" ||
+  sourceType === "stripe_sale" ||
+  sourceType === "stripe_refund";
 
 export const diffKeyOf = (sourceType: DiffSourceType, sourceId: number) =>
   `${sourceType}:${sourceId}`;
@@ -25,10 +48,7 @@ export const diffKeyOf = (sourceType: DiffSourceType, sourceId: number) =>
 export const parseDiffKey = (key: string): ClosingDiffKey | null => {
   const [sourceType, id] = key.split(":");
   const sourceId = Number(id);
-  if (
-    (sourceType !== "business" && sourceType !== "cost") ||
-    !Number.isInteger(sourceId)
-  ) {
+  if (!isDiffSourceType(sourceType) || !Number.isInteger(sourceId)) {
     return null;
   }
   return { sourceType, sourceId };
@@ -69,13 +89,23 @@ const liveComparableLines = (lines: PLMonthLines): ComparableLine[] => [
     team: line.team,
     category: line.category,
   })),
+  ...lines.stripe.map((line) => ({
+    sourceType: line.sourceType,
+    sourceId: line.paymentId,
+    matterId: line.matterId ?? 0,
+    matterTitle: line.matterTitle ?? "",
+    name: line.name,
+    item: line.sourceType === "stripe_fee" ? STRIPE_FEE_ITEM : null,
+    actualAmount: line.amount,
+    team: line.team,
+    category: STRIPE_LINE_CATEGORY,
+  })),
 ];
 
 const closedComparableLines = (rows: ClosingLineInput[]): ComparableLine[] =>
   rows
-    .filter(
-      (row): row is ClosingLineInput & { source_type: DiffSourceType } =>
-        row.source_type === "business" || row.source_type === "cost",
+    .filter((row): row is ClosingLineInput & { source_type: DiffSourceType } =>
+      isDiffSourceType(row.source_type),
     )
     .map((row) => ({
       sourceType: row.source_type,
@@ -210,7 +240,9 @@ export const diffClosingLines = ({
     const name =
       (base.sourceType === "business"
         ? labelIndex.business.get(base.sourceId)
-        : labelIndex.cost.get(base.sourceId)) ?? base.name;
+        : base.sourceType === "cost"
+          ? labelIndex.cost.get(base.sourceId)
+          : undefined) ?? base.name;
     const diff: ClosingDiff = {
       key,
       sourceType: base.sourceType,
@@ -256,14 +288,25 @@ export const diffClosingLines = ({
     }
   });
 
-  const order = (a: ClosingDiff, b: ClosingDiff) =>
-    a.matterId - b.matterId ||
-    (a.sourceType === b.sourceType
-      ? 0
-      : a.sourceType === "business"
-        ? -1
-        : 1) ||
-    a.sourceId - b.sourceId;
+  // Matter lines first (by matter), then Stripe lines (by payment).
+  const typeRank: Record<DiffSourceType, number> = {
+    business: 0,
+    cost: 1,
+    stripe_sale: 2,
+    stripe_refund: 3,
+    stripe_fee: 4,
+  };
+  const order = (a: ClosingDiff, b: ClosingDiff) => {
+    const aStripe = isStripeSourceType(a.sourceType);
+    const bStripe = isStripeSourceType(b.sourceType);
+    if (aStripe !== bStripe) return aStripe ? 1 : -1;
+    return aStripe
+      ? a.sourceId - b.sourceId ||
+          typeRank[a.sourceType] - typeRank[b.sourceType]
+      : a.matterId - b.matterId ||
+          typeRank[a.sourceType] - typeRank[b.sourceType] ||
+          a.sourceId - b.sourceId;
+  };
   return { pending: pending.sort(order), dismissed: dismissed.sort(order) };
 };
 
@@ -282,6 +325,12 @@ export const annotateDiffMoves = (
   },
 ): ClosingDiffResult => {
   const annotate = (diff: ClosingDiff): ClosingDiff => {
+    // Stripe lines never move between months (paid / refund dates are fixed).
+    if (isStripeSourceType(diff.sourceType)) {
+      return diff.kind === "removed"
+        ? { ...diff, removedReason: "stripe_excluded" }
+        : diff;
+    }
     if (diff.kind === "removed") {
       const location = context.liveLocations.get(diff.key);
       const removedReason: RemovedReason = !location
@@ -315,8 +364,8 @@ export const annotateDiffMoves = (
   };
 };
 
-// Applying diffs: sales diffs go to sales, cost diffs to matter cost. Admin cost is unchanged, so
-// ordinary profit delta equals the gross profit delta.
+// Applying diffs: sales / Stripe revenue diffs go to sales, cost diffs to matter cost, Stripe fee
+// diffs to admin cost (ordinary profit only).
 export type DiffImpact = {
   revenue: { before: number; after: number };
   matterCost: { before: number; after: number };
@@ -332,10 +381,13 @@ export const computeDiffImpact = (
   diffs: ClosingDiff[],
 ): DiffImpact => {
   const revenueDelta = diffs
-    .filter((diff) => diff.sourceType === "business")
+    .filter((diff) => isRevenueDiff(diff.sourceType))
     .reduce((sum, diff) => sum + diff.delta, 0);
   const costDelta = diffs
     .filter((diff) => diff.sourceType === "cost")
+    .reduce((sum, diff) => sum + diff.delta, 0);
+  const adminCostDelta = diffs
+    .filter((diff) => diff.sourceType === "stripe_fee")
     .reduce((sum, diff) => sum + diff.delta, 0);
   const grossDelta = revenueDelta - costDelta;
   return {
@@ -353,7 +405,7 @@ export const computeDiffImpact = (
     },
     ordinaryProfit: {
       before: report.ordinaryProfit,
-      after: report.ordinaryProfit + grossDelta,
+      after: report.ordinaryProfit + grossDelta - adminCostDelta,
     },
   };
 };
@@ -376,12 +428,22 @@ export const buildApplyPayload = (
   const costs = liveLines.costs.filter((line) =>
     selected.has(diffKeyOf("cost", line.costId)),
   );
+  const stripe = liveLines.stripe.filter((line) =>
+    selected.has(diffKeyOf(line.sourceType, line.paymentId)),
+  );
   const present = new Set([
     ...businesses.map((line) => diffKeyOf("business", line.businessId)),
     ...costs.map((line) => diffKeyOf("cost", line.costId)),
+    ...stripe.map((line) => diffKeyOf(line.sourceType, line.paymentId)),
   ]);
   return {
-    upsertLines: { businesses, costs, recurringCosts: [], extraEntries: [] },
+    upsertLines: {
+      businesses,
+      costs,
+      recurringCosts: [],
+      extraEntries: [],
+      stripe,
+    },
     deleteKeys: keys
       .filter((key) => !present.has(diffKeyOf(key.sourceType, key.sourceId)))
       .map((key) => ({ source_type: key.sourceType, source_id: key.sourceId })),
@@ -408,7 +470,7 @@ export const sanitizeDiffKeys = (keys: unknown): ClosingDiffKey[] | null => {
     const sourceType = (key as ClosingDiffKey | null)?.sourceType;
     const sourceId = (key as ClosingDiffKey | null)?.sourceId;
     if (
-      (sourceType !== "business" && sourceType !== "cost") ||
+      !isDiffSourceType(sourceType) ||
       typeof sourceId !== "number" ||
       !Number.isSafeInteger(sourceId) ||
       sourceId <= 0

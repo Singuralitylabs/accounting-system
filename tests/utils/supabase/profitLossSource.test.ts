@@ -331,9 +331,15 @@ const fakeSupabase = (
     return query;
   };
   const from = vi.fn(buildQuery);
+  // RPCs returning tables are queried like tables keyed by the function name.
+  const rpc = vi.fn((fn: string, args: unknown) => {
+    calls.push({ table: fn, method: "rpc", args: [args] });
+    return buildQuery(fn);
+  });
   vi.mocked(createServerSupabase).mockReset();
   vi.mocked(createServerSupabase).mockReturnValue({
     from,
+    rpc,
   } as unknown as ReturnType<typeof createServerSupabase>);
   const labelInCalls = () =>
     calls.filter(

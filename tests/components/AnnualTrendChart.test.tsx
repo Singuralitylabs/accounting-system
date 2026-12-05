@@ -23,6 +23,7 @@ const monthReport = (month: string, ordinaryProfit: number): PLReportType => ({
   recurringCostTotal: 200000,
   recurringCostByItem: [],
   extraExpense: { total: 0, entries: [] },
+  stripe: { sales: 0, refunds: 0, revenue: 0, fee: 0, byTarget: [] },
   adminCostTotal: 200000,
   ordinaryProfit,
   undated: { revenue: 0, matterCost: 0, adminCost: 0 },

@@ -174,11 +174,29 @@ export type ExtraEntryLine = {
   expenseAmount: number | null;
 };
 
+// stripe_sale / stripe_refund count as revenue (refunds negative), stripe_fee as admin cost.
+export type StripeLineSourceType =
+  | "stripe_sale"
+  | "stripe_refund"
+  | "stripe_fee";
+
+// One line per payment and type in a month (refunds of a payment within one month are summed).
+export type StripeLine = {
+  sourceType: StripeLineSourceType;
+  paymentId: number;
+  name: string; // item names of the payment
+  team: string;
+  matterId: number | null;
+  matterTitle: string | null;
+  amount: number; // signed: refunds are negative
+};
+
 export type PLMonthLines = {
   businesses: BusinessLine[];
   costs: CostLine[];
   recurringCosts: RecurringCostLine[];
   extraEntries: ExtraEntryLine[];
+  stripe: StripeLine[];
 };
 
 export type TitledBusinessLine = BusinessLine & DisplayTitle;
@@ -230,6 +248,31 @@ export type ExtraIncomeSection = ProfitTotals & { entries: ExtraIncomeLine[] };
 
 export type ExtraExpenseSection = { total: number; entries: ExtraEntryLine[] };
 
+// Stripe revenue / fees grouped by assignment target (team + matter).
+export type StripeTargetBreakdown = {
+  team: string;
+  matterId: number | null;
+  matterTitle: string | null;
+  sales: number;
+  refunds: number; // negative or 0
+  fee: number;
+  lines: StripeLine[];
+};
+
+export type StripeSection = {
+  sales: number;
+  refunds: number; // negative or 0
+  revenue: number; // sales + refunds
+  fee: number;
+  byTarget: StripeTargetBreakdown[];
+};
+
+// Live Stripe payments of the month that no mapping / assignment routes to a team; not in the totals.
+export type StripeUnassignedSummary = {
+  count: number;
+  amount: number; // sales - refunds of those payments in the month
+};
+
 export type TeamBreakdown = {
   team: string;
   revenue: number;
@@ -253,6 +296,10 @@ export type PLReportType = {
   recurringCostTotal: number;
   recurringCostByItem: RecurringCostItemBreakdown[];
   extraExpense: ExtraExpenseSection;
+  // Stripe revenue is part of revenueTotal / grossProfitTotal, fees part of adminCostTotal.
+  stripe: StripeSection;
+  // Live only, accounting / admin only (they can assign); undefined otherwise.
+  stripeUnassigned?: StripeUnassignedSummary;
   // Precomputed here like revenue and profit totals.
   adminCostTotal: number;
   ordinaryProfit: number;
@@ -278,7 +325,8 @@ export type ClosingSourceType =
   | "business"
   | "cost"
   | "recurring_cost"
-  | "extra_entry";
+  | "extra_entry"
+  | StripeLineSourceType;
 
 export type ClosingLineInput = Omit<
   ProfitLossClosingLineType,
@@ -439,7 +487,7 @@ type ProfitLossClosingDismissalsTable =
 export type ProfitLossClosingDismissalType =
   ProfitLossClosingDismissalsTable["Row"];
 
-export type DiffSourceType = "business" | "cost";
+export type DiffSourceType = "business" | "cost" | StripeLineSourceType;
 
 export type ClosingDiffKey = { sourceType: DiffSourceType; sourceId: number };
 
@@ -461,7 +509,13 @@ export type DiffLineState = {
   category: string;
 };
 
-export type RemovedReason = "moved" | "undated" | "draft" | "deleted";
+// stripe_excluded: the payment became unassigned, or the refund failed / was canceled.
+export type RemovedReason =
+  | "moved"
+  | "undated"
+  | "draft"
+  | "deleted"
+  | "stripe_excluded";
 
 export type ClosingDiff = {
   key: string;

@@ -7,6 +7,7 @@ import {
   LabelTarget,
   MatterInfoWithUserNameType,
   PLReportType,
+  StripeTargetBreakdown,
 } from "@/app/types/types";
 import { getMatterInfoById } from "@/app/utils/supabase/profitLossReport";
 import {
@@ -27,6 +28,8 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { Fragment, ReactNode, useState } from "react";
+import Link from "next/link";
+import { FaExclamationTriangle } from "react-icons/fa";
 import { MatterCardDetail } from "../modal/MatterCardDetail";
 import ProfitLossAdjustmentModal from "./ProfitLossAdjustmentModal";
 import ProfitLossLabelModal from "./ProfitLossLabelModal";
@@ -65,6 +68,8 @@ export const resolveBreakdownTab = (
 const GROSS_MATTER_KEY = "gross:matter";
 const GROSS_EXTRA_KEY = "gross:extra";
 const ADMIN_EXTRA_KEY = "admin:extra";
+const GROSS_STRIPE_KEY = "gross:stripe";
+const ADMIN_STRIPE_KEY = "admin:stripe";
 const recurringRowKey = (item: string) => `recurring:${item}`;
 
 // Body of the "revenue X - cost Y" note (no parentheses); null cost (income entry without expense) shows revenue only. Shared by heading, category and line rows for consistent format.
@@ -155,6 +160,13 @@ const BreakdownDetailRow = ({
   </Table.Tr>
 );
 
+const stripeTargetLabel = (target: StripeTargetBreakdown) =>
+  `${teamLabel(target.team)} / ${
+    target.matterId === null
+      ? "案件なし"
+      : (target.matterTitle ?? `案件 #${target.matterId}`)
+  }`;
+
 const extraEntryAttributes = (entry: ExtraEntryLine) =>
   `${entry.category} / ${teamLabel(entry.team)} / ${formatDateToJp(entry.entryDate)}`;
 
@@ -205,13 +217,23 @@ const ProfitLossStatement = ({
   const canExpandMatter = report.categoryBreakdown.length > 0;
   const hasIncomeExtra = incomeExtraEntries.length > 0;
   const hasExpenseExtra = expenseExtraEntries.length > 0;
+  const stripeRevenueTargets = report.stripe.byTarget.filter(
+    (target) => target.sales !== 0 || target.refunds !== 0,
+  );
+  const stripeFeeTargets = report.stripe.byTarget.filter(
+    (target) => target.fee !== 0,
+  );
+  const hasStripeRevenue = stripeRevenueTargets.length > 0;
+  const hasStripeFee = stripeFeeTargets.length > 0;
   const expandableKeys = [
     ...(canExpandMatter ? [GROSS_MATTER_KEY] : []),
     ...(hasIncomeExtra ? [GROSS_EXTRA_KEY] : []),
+    ...(hasStripeRevenue ? [GROSS_STRIPE_KEY] : []),
     ...report.recurringCostByItem.map((breakdown) =>
       recurringRowKey(breakdown.item),
     ),
     ...(hasExpenseExtra ? [ADMIN_EXTRA_KEY] : []),
+    ...(hasStripeFee ? [ADMIN_STRIPE_KEY] : []),
   ];
   // Rendered in the table header from md up and above the table below md.
   const expandAllButtons = (
@@ -346,6 +368,27 @@ const ProfitLossStatement = ({
         onShowMatter={handleShowMatter}
       />
 
+      {report.stripeUnassigned && report.stripeUnassigned.count > 0 && (
+        <Alert
+          color="yellow"
+          icon={<FaExclamationTriangle />}
+          title={`チームに振り分けられていない Stripe 決済が ${report.stripeUnassigned.count} 件あります`}
+          className="mb-4"
+        >
+          <Text size="sm">
+            {formatCurrency(report.stripeUnassigned.amount)}
+            （決済額 − 返金額）がこの月の損益計算書に含まれていません。{" "}
+            <Link
+              href="/stripe-payments?tab=unassigned"
+              className="text-blue-600 underline"
+            >
+              Stripe 決済の未振り分け
+            </Link>
+            で振り分け先を登録してください。
+          </Text>
+        </Alert>
+      )}
+
       <SimpleGrid cols={{ base: 1, xs: 3 }} className="mb-6">
         {summaryCards.map((card) => (
           <Paper key={card.label} withBorder p="md" radius="md">
@@ -466,14 +509,50 @@ const ProfitLossStatement = ({
               </>
             )}
 
+            {hasStripeRevenue && (
+              <>
+                <BreakdownHeadingRow
+                  label="Stripe 決済"
+                  note={revenueCostNote(
+                    "決済",
+                    report.stripe.sales,
+                    "返金",
+                    -report.stripe.refunds,
+                  )}
+                  amount={report.stripe.revenue}
+                  colorBySign
+                  isExpanded={expandedRows.has(GROSS_STRIPE_KEY)}
+                  onToggle={() => toggleRow(GROSS_STRIPE_KEY)}
+                />
+                {expandedRows.has(GROSS_STRIPE_KEY) &&
+                  stripeRevenueTargets.map((target) => (
+                    <BreakdownDetailRow
+                      key={`stripe-revenue-${target.team}-${target.matterId ?? "none"}`}
+                      label={stripeTargetLabel(target)}
+                      note={revenueCostNote(
+                        "決済",
+                        target.sales,
+                        "返金",
+                        -target.refunds,
+                      )}
+                      amount={target.sales + target.refunds}
+                      colorBySign
+                    />
+                  ))}
+              </>
+            )}
+
             <Table.Tr className="bg-slate-50">
               <Table.Td className="font-bold">
                 管理費合計
-                {hasExpenseExtra && (
+                {(hasExpenseExtra || hasStripeFee) && (
                   <span className="text-xs text-gray-500 font-normal ml-2 max-md:ml-0 max-md:block">
-                    （定期費用 {formatCurrency(report.recurringCostTotal)} ＋
-                    経理追加収支（支出）{" "}
-                    {formatCurrency(report.extraExpense.total)}）
+                    （定期費用 {formatCurrency(report.recurringCostTotal)}
+                    {hasExpenseExtra &&
+                      ` ＋ 経理追加収支（支出） ${formatCurrency(report.extraExpense.total)}`}
+                    {hasStripeFee &&
+                      ` ＋ 支払手数料（Stripe） ${formatCurrency(report.stripe.fee)}`}
+                    ）
                   </span>
                 )}
               </Table.Td>
@@ -585,6 +664,26 @@ const ProfitLossStatement = ({
                       label={entry.description}
                       note={`（${extraEntryAttributes(entry)}）`}
                       amount={entry.expenseAmount ?? 0}
+                    />
+                  ))}
+              </>
+            )}
+
+            {hasStripeFee && (
+              <>
+                <BreakdownHeadingRow
+                  label="支払手数料（Stripe）"
+                  amount={report.stripe.fee}
+                  isExpanded={expandedRows.has(ADMIN_STRIPE_KEY)}
+                  onToggle={() => toggleRow(ADMIN_STRIPE_KEY)}
+                />
+                {expandedRows.has(ADMIN_STRIPE_KEY) &&
+                  stripeFeeTargets.map((target) => (
+                    <BreakdownDetailRow
+                      key={`stripe-fee-${target.team}-${target.matterId ?? "none"}`}
+                      label={stripeTargetLabel(target)}
+                      note={`（決済 ${target.lines.filter((line) => line.sourceType === "stripe_fee").length} 件）`}
+                      amount={target.fee}
                     />
                   ))}
               </>
