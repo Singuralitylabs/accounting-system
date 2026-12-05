@@ -13,8 +13,8 @@ export const getStripeClient = (): Stripe => {
   if (!key) {
     throw new Error("STRIPE_SECRET_KEY が設定されていません。");
   }
-  // One webhook makes several sequential calls; keep the worst case well inside the route's
-  // maxDuration so a failure is still recorded before the function is killed.
+  // One webhook makes several sequential calls; short timeouts keep a degraded Stripe API from
+  // running past the route's maxDuration before the failure can be recorded.
   cachedClient = new Stripe(key, {
     maxNetworkRetries: 1,
     timeout: 5000,

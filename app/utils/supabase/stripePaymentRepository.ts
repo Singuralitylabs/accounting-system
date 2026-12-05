@@ -3,7 +3,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/app/lib/database.types";
-import type { StripePaymentRepository } from "../stripe/stripeEventProcessor";
+import {
+  StripeDuplicatePaymentError,
+  type StripePaymentRepository,
+} from "../stripe/stripeEventProcessor";
 
 type Client = SupabaseClient<Database>;
 
@@ -32,6 +35,11 @@ export const createStripePaymentRepository = (
       p_payment: payment,
       p_items: items,
     });
+    if (error?.code === "23505") {
+      throw new StripeDuplicatePaymentError(
+        `PaymentIntent ${payment.payment_intent_id} は別の決済として登録済みです（${payment.source_type} ${payment.source_id}）。`,
+      );
+    }
     if (error) fail("Stripe 決済の保存", error);
     return data as number;
   },

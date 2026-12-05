@@ -229,7 +229,7 @@ yarn stripe:backfill --since 2026-04-01 --until 2026-10-01
 
 ### 5. 取り込みの確認
 
-受信したイベントは `stripe_events` に残る（`status` が `failed` の行は `error_message` に理由）。JPY 以外の決済と、元の決済を特定できない返金・チャージバックは `failed` で記録され、再送されない。それ以外の失敗は Stripe が最大 3 日間再送し、成功すれば上書きされる。
+受信したイベントは `stripe_events` に残る（`status` が `failed` の行は `error_message` に理由）。JPY 以外の決済、元の決済を特定できない返金・チャージバック、同じ PaymentIntent が別の決済として登録済みのもの（`error_message` に「登録済み」）は `failed` で記録され、再送されない。最後のものは取り込み側の想定外の状態なので、Stripe ダッシュボードで決済の所属先（Checkout / 請求書）を確認して開発者に連絡する。それ以外の失敗は Stripe が最大 3 日間再送し、成功すれば上書きされる。
 
 ## Supabase keep-alive（自動 Pause 対策）
 

@@ -129,6 +129,20 @@ describe("processStripeEvent", () => {
     expect(Array.from(fake.payments.keys())).toEqual(["invoice:in_1"]);
   });
 
+  it("payment_intent.succeeded から請求書に進むとき、確認済みの Checkout Session の検索を繰り返さない", async () => {
+    const stripe = createFakeStripe({
+      findInvoiceIdByPaymentIntent: vi.fn(async () => "in_1"),
+    });
+    await processStripeEvent(
+      { stripe, repo: fake.repo },
+      event("payment_intent.succeeded", "pi_inv"),
+    );
+    expect(stripe.findCheckoutSessionIdByPaymentIntent).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(Array.from(fake.payments.keys())).toEqual(["invoice:in_1"]);
+  });
+
   it("Checkout にも請求書にも紐づかない PaymentIntent は単独で保存する", async () => {
     const stripe = createFakeStripe();
     await processStripeEvent(

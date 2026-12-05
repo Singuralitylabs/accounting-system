@@ -5,7 +5,10 @@ import {
   type StripeProcessingDeps,
   type StripeWebhookDeps,
 } from "@/app/utils/stripe/handleStripeWebhook";
-import type { StripeGateway } from "@/app/utils/stripe/stripeEventProcessor";
+import {
+  StripeDuplicatePaymentError,
+  type StripeGateway,
+} from "@/app/utils/stripe/stripeEventProcessor";
 import {
   checkoutLineItem,
   checkoutSession,
@@ -216,6 +219,18 @@ describe("handleStripeWebhook", () => {
     expect(res.status).toBe(200);
     expect(deps.recordEvent).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" }),
+    );
+  });
+
+  it("同じ PaymentIntent が別の決済として登録済みなら failed として記録し、200 を返す", async () => {
+    deps.repo.upsertPayment = vi.fn(async () => {
+      throw new StripeDuplicatePaymentError("登録済み");
+    });
+    const body = payload();
+    const res = await handleStripeWebhook(body, sign(body), webhook);
+    expect(res.status).toBe(200);
+    expect(deps.recordEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed", error_message: "登録済み" }),
     );
   });
 });

@@ -4,14 +4,16 @@
 // Response policy (Stripe retries non-2xx for up to 3 days):
 // - bad / missing signature → 400 (never retried successfully, nothing written)
 // - already processed / ignored event → 200 without work (redelivery)
-// - payment we deliberately do not ingest (non-JPY) or a refund / dispute whose payment cannot be
-//   identified → recorded as failed, 200 (a retry cannot fix it)
+// - payment we deliberately do not ingest (non-JPY), a refund / dispute whose payment cannot be
+//   identified, or a PaymentIntent already stored under another owner → recorded as failed, 200
+//   (a retry cannot fix it)
 // - any other failure → recorded as failed, 500 so Stripe retries; a later delivery reprocesses it
 
 import type Stripe from "stripe";
 import { StripeUnsupportedPaymentError } from "./stripePaymentMapping";
 import {
   processStripeEvent,
+  StripeDuplicatePaymentError,
   StripePaymentNotFoundError,
   type ProcessResult,
   type StripeGateway,
@@ -116,7 +118,8 @@ export const handleStripeWebhook = async (
   } catch (error) {
     const permanent =
       error instanceof StripeUnsupportedPaymentError ||
-      error instanceof StripePaymentNotFoundError;
+      error instanceof StripePaymentNotFoundError ||
+      error instanceof StripeDuplicatePaymentError;
     webhook.logError(
       `Stripe イベント ${event.id} の処理に失敗しました:`,
       error,

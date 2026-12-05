@@ -25,22 +25,6 @@ import {
   type StripeRefundRow,
 } from "./stripePaymentMapping";
 
-// Keep in sync with the Webhook event list in docs/setup.md.
-export const HANDLED_STRIPE_EVENT_TYPES = [
-  "checkout.session.completed",
-  "checkout.session.async_payment_succeeded",
-  "invoice.paid",
-  "payment_intent.succeeded",
-  "charge.updated",
-  "charge.refunded",
-  "refund.created",
-  "refund.updated",
-  "refund.failed",
-  "charge.dispute.created",
-  "charge.dispute.updated",
-  "charge.dispute.closed",
-] as const;
-
 export type StripeGateway = {
   retrieveCheckoutSession(id: string): Promise<Stripe.Checkout.Session>;
   listCheckoutLineItems(sessionId: string): Promise<Stripe.LineItem[]>;
@@ -76,11 +60,19 @@ export type ProcessResult =
 
 type Deps = { stripe: StripeGateway; repo: StripePaymentRepository };
 
-// The webhook answers 2xx for this: a redelivery cannot change the outcome.
+// The webhook answers 2xx for these two: a redelivery cannot change the outcome.
 export class StripePaymentNotFoundError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "StripePaymentNotFoundError";
+  }
+}
+
+// One PaymentIntent resolved to two owners (unique payment_intent_id violated); needs a manual look.
+export class StripeDuplicatePaymentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StripeDuplicatePaymentError";
   }
 }
 
@@ -118,16 +110,21 @@ export const ingestCheckoutSession = async (
   );
 };
 
+// `checkedPaymentIntentId`: a PaymentIntent the caller already found to have no Checkout Session.
 export const ingestInvoice = async (
   deps: Deps,
   invoiceId: string,
+  checkedPaymentIntentId?: string,
 ): Promise<ProcessResult> => {
   const [invoice, paymentIntentIds] = await Promise.all([
     deps.stripe.retrieveInvoice(invoiceId),
     deps.stripe.listInvoicePaymentIntentIds(invoiceId),
   ]);
   // A Checkout with invoice creation pays this invoice too; the payment belongs to the session.
-  if (paymentIntentIds.length > 0) {
+  if (
+    paymentIntentIds.length > 0 &&
+    paymentIntentIds[0] !== checkedPaymentIntentId
+  ) {
     const sessionId = await deps.stripe.findCheckoutSessionIdByPaymentIntent(
       paymentIntentIds[0],
     );
@@ -168,7 +165,7 @@ export const ingestPaymentIntent = async (
     if (skipInvoiceIds?.has(invoiceId)) {
       return { status: "ignored", message: `請求書 ${invoiceId} は処理済み` };
     }
-    return ingestInvoice(deps, invoiceId);
+    return ingestInvoice(deps, invoiceId, paymentIntentId);
   }
   const paymentIntent =
     await deps.stripe.retrievePaymentIntent(paymentIntentId);
@@ -240,6 +237,7 @@ export const processStripeEvent = async (
   deps: Deps,
   event: Stripe.Event,
 ): Promise<ProcessResult> => {
+  // Keep the cases in sync with the Webhook event list in docs/setup.md.
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
