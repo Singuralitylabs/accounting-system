@@ -13,9 +13,11 @@ export const getStripeClient = (): Stripe => {
   if (!key) {
     throw new Error("STRIPE_SECRET_KEY が設定されていません。");
   }
+  // One webhook makes several sequential calls; keep the worst case well inside the route's
+  // maxDuration so a failure is still recorded before the function is killed.
   cachedClient = new Stripe(key, {
-    maxNetworkRetries: 2,
-    timeout: 8000,
+    maxNetworkRetries: 1,
+    timeout: 5000,
   });
   return cachedClient;
 };
@@ -51,17 +53,19 @@ export const createStripeGateway = (
       .listLineItems(invoiceId, { limit: 100 })
       .autoPagingToArray({ limit: 10000 }),
 
-  findInvoicePaymentIntentId: async (invoiceId) => {
-    const { data } = await stripe.invoicePayments.list({
-      invoice: invoiceId,
-      status: "paid",
-      limit: 100,
-    });
-    const payment =
-      data.find((p) => p.is_default) ??
-      data.find((p) => p.payment.payment_intent);
-    const pi = payment?.payment.payment_intent;
-    return pi ? (typeof pi === "string" ? pi : pi.id) : null;
+  listInvoicePaymentIntentIds: async (invoiceId) => {
+    const payments = await stripe.invoicePayments
+      .list({ invoice: invoiceId, status: "paid", limit: 100 })
+      .autoPagingToArray({ limit: 10000 });
+    // Default first; payments made outside PaymentIntents (charge / payment_record) are skipped.
+    const ordered = [
+      ...payments.filter((p) => p.is_default),
+      ...payments.filter((p) => !p.is_default),
+    ];
+    return ordered
+      .map((p) => p.payment.payment_intent)
+      .filter((pi): pi is NonNullable<typeof pi> => !!pi)
+      .map((pi) => (typeof pi === "string" ? pi : pi.id));
   },
 
   findInvoiceIdByPaymentIntent: async (paymentIntentId) => {

@@ -9,6 +9,7 @@ export const charge = (overrides: Record<string, unknown> = {}) =>
   ({
     id: "ch_1",
     object: "charge",
+    status: "succeeded",
     created: PAID_AT,
     payment_intent: "pi_1",
     billing_details: { name: "請求先 太郎" },

@@ -121,6 +121,8 @@ export const checkoutLineItemsToRows = (
     amount: item.amount_total,
   }));
 
+// Invoice line `amount` is before discounts and exclusive tax, so the lines need not sum to the
+// payment amount (Checkout line items use the final `amount_total`).
 export const invoiceLinesToRows = (
   lines: Stripe.InvoiceLineItem[],
 ): StripePaymentItemRow[] =>
@@ -175,35 +177,60 @@ export const checkoutSessionToRecord = (
 export const invoiceSubscriptionId = (invoice: Stripe.Invoice): string | null =>
   expandableId(invoice.parent?.subscription_details?.subscription);
 
+export type InvoiceStripePayment = {
+  paymentIntentId: string;
+  charge: Stripe.Charge | null;
+};
+
+// Fee summed over every Stripe payment of the invoice; unknown if any one of them is unknown.
+const totalFee = (charges: (Stripe.Charge | null)[]): number | null => {
+  let total = 0;
+  for (const c of charges) {
+    const fee = chargeFee(c);
+    if (fee === null) return null;
+    total += fee;
+  }
+  return total;
+};
+
+// `payments` are the invoice's paid Stripe payments, default first (an invoice may be paid in
+// several parts). Amounts paid outside Stripe (marked paid out of band) are excluded: no money went
+// through Stripe, so they are not Stripe payments.
 export const invoiceToRecord = (
   invoice: Stripe.Invoice,
   lines: Stripe.InvoiceLineItem[],
-  paymentIntentId: string | null,
-  charge: Stripe.Charge | null,
+  payments: InvoiceStripePayment[],
 ): StripePaymentRecord | SkipReason => {
   if (invoice.status !== "paid") {
     return { skip: `請求書のステータスが ${invoice.status} のため対象外` };
   }
-  if (invoice.amount_paid <= 0) {
-    // Trials / 100% coupons: no money moved.
-    return { skip: "支払額が 0 円の請求書" };
+  const amount = invoice.amount_paid - (invoice.amount_paid_off_stripe ?? 0);
+  if (amount <= 0) {
+    // Trials / 100% coupons / paid entirely outside Stripe.
+    return { skip: "Stripe での支払額が 0 円の請求書" };
   }
   assertSupportedCurrency(invoice.currency, `Invoice ${invoice.id}`);
   const subscriptionId = invoiceSubscriptionId(invoice);
+  const first = payments[0] ?? null;
   const paidAt =
-    invoice.status_transitions.paid_at ?? charge?.created ?? invoice.created;
+    invoice.status_transitions.paid_at ??
+    first?.charge?.created ??
+    invoice.created;
+  const fee =
+    payments.length > 0 ? totalFee(payments.map((p) => p.charge)) : null;
   return {
     payment: {
       source_type: "invoice",
       source_id: invoice.id,
       kind: subscriptionId ? "subscription" : "one_time",
-      payment_intent_id: paymentIntentId,
-      charge_id: charge?.id ?? null,
+      payment_intent_id: first?.paymentIntentId ?? null,
+      charge_id: first?.charge?.id ?? null,
       subscription_id: subscriptionId,
       customer_id: expandableId(invoice.customer as Expandable),
-      customer_name: invoice.customer_name || chargeCustomerName(charge),
-      amount: invoice.amount_paid,
-      fee: chargeFee(charge),
+      customer_name:
+        invoice.customer_name || chargeCustomerName(first?.charge ?? null),
+      amount,
+      fee,
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(paidAt),
       livemode: invoice.livemode,

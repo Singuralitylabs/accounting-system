@@ -5,9 +5,10 @@
 // Invariants:
 // - Idempotent: every write is an upsert keyed by a Stripe id, so redelivered or reordered events
 //   converge to the same rows.
-// - One payment is stored once: a one-off Checkout payment is keyed by its Checkout Session, an
-//   invoice payment by its invoice. payment_intent.succeeded fires for both, so it resolves the
-//   owning session / invoice first and only stores a bare PaymentIntent when neither exists.
+// - One payment is stored once, under the object that owns its PaymentIntent: a Checkout Session
+//   first (a Checkout with invoice creation also produces a paid invoice), else an invoice, else the
+//   bare PaymentIntent. Every entry point resolves the owner the same way, so payment_intent.succeeded,
+//   invoice.paid and checkout.session.completed for one payment all land on the same row.
 
 import type Stripe from "stripe";
 import {
@@ -18,16 +19,19 @@ import {
   isSkip,
   paymentIntentToRecord,
   refundToRow,
+  type SkipReason,
   type StripeDisputeRow,
   type StripePaymentRecord,
   type StripeRefundRow,
 } from "./stripePaymentMapping";
 
+// Keep in sync with the Webhook event list in docs/setup.md.
 export const HANDLED_STRIPE_EVENT_TYPES = [
   "checkout.session.completed",
   "checkout.session.async_payment_succeeded",
   "invoice.paid",
   "payment_intent.succeeded",
+  "charge.updated",
   "charge.refunded",
   "refund.created",
   "refund.updated",
@@ -45,8 +49,8 @@ export type StripeGateway = {
   ): Promise<string | null>;
   retrieveInvoice(id: string): Promise<Stripe.Invoice>;
   listInvoiceLines(invoiceId: string): Promise<Stripe.InvoiceLineItem[]>;
-  // Paid payment of the invoice (the default one when several exist).
-  findInvoicePaymentIntentId(invoiceId: string): Promise<string | null>;
+  // PaymentIntents of the invoice's paid payments, the default payment first.
+  listInvoicePaymentIntentIds(invoiceId: string): Promise<string[]>;
   findInvoiceIdByPaymentIntent(paymentIntentId: string): Promise<string | null>;
   // PaymentIntent with latest_charge.balance_transaction expanded.
   retrievePaymentIntent(id: string): Promise<Stripe.PaymentIntent>;
@@ -67,10 +71,18 @@ export type StripePaymentRepository = {
 };
 
 export type ProcessResult =
-  | { status: "processed"; message?: string }
+  | { status: "processed"; message?: string; paymentId?: number }
   | { status: "ignored"; message: string };
 
 type Deps = { stripe: StripeGateway; repo: StripePaymentRepository };
+
+// The webhook answers 2xx for this: a redelivery cannot change the outcome.
+export class StripePaymentNotFoundError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StripePaymentNotFoundError";
+  }
+}
 
 const latestCharge = (
   paymentIntent: Stripe.PaymentIntent | null,
@@ -81,11 +93,11 @@ const latestCharge = (
 
 const storeRecord = async (
   deps: Deps,
-  record: ReturnType<typeof checkoutSessionToRecord>,
+  record: StripePaymentRecord | SkipReason,
 ): Promise<ProcessResult> => {
   if (isSkip(record)) return { status: "ignored", message: record.skip };
-  await deps.repo.upsertPayment(record);
-  return { status: "processed" };
+  const paymentId = await deps.repo.upsertPayment(record);
+  return { status: "processed", paymentId };
 };
 
 export const ingestCheckoutSession = async (
@@ -110,36 +122,54 @@ export const ingestInvoice = async (
   deps: Deps,
   invoiceId: string,
 ): Promise<ProcessResult> => {
-  const invoice = await deps.stripe.retrieveInvoice(invoiceId);
-  const [lines, paymentIntentId] = await Promise.all([
-    deps.stripe.listInvoiceLines(invoice.id),
-    deps.stripe.findInvoicePaymentIntentId(invoice.id),
+  const [invoice, paymentIntentIds] = await Promise.all([
+    deps.stripe.retrieveInvoice(invoiceId),
+    deps.stripe.listInvoicePaymentIntentIds(invoiceId),
   ]);
-  const paymentIntent = paymentIntentId
-    ? await deps.stripe.retrievePaymentIntent(paymentIntentId)
-    : null;
+  // A Checkout with invoice creation pays this invoice too; the payment belongs to the session.
+  if (paymentIntentIds.length > 0) {
+    const sessionId = await deps.stripe.findCheckoutSessionIdByPaymentIntent(
+      paymentIntentIds[0],
+    );
+    if (sessionId) return ingestCheckoutSession(deps, sessionId);
+  }
+  const [lines, paymentIntents] = await Promise.all([
+    deps.stripe.listInvoiceLines(invoice.id),
+    Promise.all(
+      paymentIntentIds.map((id) => deps.stripe.retrievePaymentIntent(id)),
+    ),
+  ]);
   return storeRecord(
     deps,
     invoiceToRecord(
       invoice,
       lines,
-      paymentIntentId,
-      latestCharge(paymentIntent),
+      paymentIntents.map((pi) => ({
+        paymentIntentId: pi.id,
+        charge: latestCharge(pi),
+      })),
     ),
   );
 };
 
-// Stores the payment that owns the PaymentIntent, under its Checkout Session / invoice when it has one.
+// Stores the payment that owns the PaymentIntent (see the invariants above). `skipInvoiceIds` lets
+// the backfill avoid re-ingesting invoices it has already processed.
 export const ingestPaymentIntent = async (
   deps: Deps,
   paymentIntentId: string,
+  skipInvoiceIds?: ReadonlySet<string>,
 ): Promise<ProcessResult> => {
   const sessionId =
     await deps.stripe.findCheckoutSessionIdByPaymentIntent(paymentIntentId);
   if (sessionId) return ingestCheckoutSession(deps, sessionId);
   const invoiceId =
     await deps.stripe.findInvoiceIdByPaymentIntent(paymentIntentId);
-  if (invoiceId) return ingestInvoice(deps, invoiceId);
+  if (invoiceId) {
+    if (skipInvoiceIds?.has(invoiceId)) {
+      return { status: "ignored", message: `請求書 ${invoiceId} は処理済み` };
+    }
+    return ingestInvoice(deps, invoiceId);
+  }
   const paymentIntent =
     await deps.stripe.retrievePaymentIntent(paymentIntentId);
   return storeRecord(
@@ -148,22 +178,15 @@ export const ingestPaymentIntent = async (
   );
 };
 
-export class StripePaymentNotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "StripePaymentNotFoundError";
-  }
-}
-
-// Refunds / disputes hang off a stored payment. If the payment is missing (e.g. its own event failed
-// or predates the backfill), ingest it first so arrival order does not matter.
+// Refunds / disputes hang off a stored payment. If it is not found by charge / PaymentIntent (its own
+// event failed, it predates the backfill, or it is a non-default payment of an invoice), ingest the
+// owner first and use the row that returns, so arrival order does not matter.
 const resolvePaymentId = async (
   deps: Deps,
   chargeId: string | null,
   paymentIntentId: string | null,
 ): Promise<number> => {
-  const ids = { chargeId, paymentIntentId };
-  const existing = await deps.repo.findPaymentId(ids);
+  const existing = await deps.repo.findPaymentId({ chargeId, paymentIntentId });
   if (existing !== null) return existing;
   let piId = paymentIntentId;
   if (!piId && chargeId) {
@@ -172,12 +195,10 @@ const resolvePaymentId = async (
     );
   }
   if (piId) {
-    await ingestPaymentIntent(deps, piId);
-    const ingested = await deps.repo.findPaymentId({
-      chargeId,
-      paymentIntentId: piId,
-    });
-    if (ingested !== null) return ingested;
+    const result = await ingestPaymentIntent(deps, piId);
+    if (result.status === "processed" && result.paymentId !== undefined) {
+      return result.paymentId;
+    }
   }
   throw new StripePaymentNotFoundError(
     `返金・チャージバックの元の決済が見つかりません（charge: ${chargeId ?? "-"}, payment_intent: ${piId ?? "-"}）。`,
@@ -227,6 +248,15 @@ export const processStripeEvent = async (
       return ingestInvoice(deps, objectId(event));
     case "payment_intent.succeeded":
       return ingestPaymentIntent(deps, objectId(event));
+    case "charge.updated": {
+      // Capture is asynchronous, so the balance transaction (fee) often appears only here.
+      const charge = await deps.stripe.retrieveCharge(objectId(event));
+      const piId = expandableId(charge.payment_intent);
+      if (charge.status !== "succeeded" || !piId) {
+        return { status: "ignored", message: "成功した決済の Charge ではない" };
+      }
+      return ingestPaymentIntent(deps, piId);
+    }
     case "charge.refunded": {
       const refunds = await deps.stripe.listRefundsForCharge(objectId(event));
       for (const refund of refunds) {

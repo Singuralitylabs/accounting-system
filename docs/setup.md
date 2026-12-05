@@ -186,7 +186,9 @@ Stripe の決済を Webhook で `stripe_*` テーブルに取り込む（仕様:
 
 Stripe ダッシュボードの「開発者」→「API キー」→「制限付きのキーを作成」で、次のリソースを**読み取り**のみ許可したキーを作る（書き込み権限は付けない）。
 
-- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices
+- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices、Balance（残高取引。手数料の取得に使う）
+
+ダッシュボード上の名称は変わることがある。テストモードで「2. ローカルで試す」を行い、権限エラー（`stripe_events` の `error_message` に permission などと出る）が無いことを確認してから本番のキーを作る。
 
 テストモードと本番で別々に作る。値を `STRIPE_SECRET_KEY` に設定する。
 
@@ -209,7 +211,7 @@ stripe events resend evt_...                 # 再送しても重複しないこ
 Stripe ダッシュボードの「開発者」→「Webhook」でエンドポイントを追加する。
 
 - URL: `https://<ホスト>/api/stripe/webhook`
-- 送信するイベント: `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`invoice.paid`、`payment_intent.succeeded`、`charge.refunded`、`refund.created`、`refund.updated`、`refund.failed`、`charge.dispute.created`、`charge.dispute.updated`、`charge.dispute.closed`
+- 送信するイベント: `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`invoice.paid`、`payment_intent.succeeded`、`charge.updated`、`charge.refunded`、`refund.created`、`refund.updated`、`refund.failed`、`charge.dispute.created`、`charge.dispute.updated`、`charge.dispute.closed`
 - 表示された署名シークレットを Vercel の環境変数 `STRIPE_WEBHOOK_SECRET` に設定して再デプロイする
 
 イベントの中身は使わず、ID から Stripe API で最新のオブジェクトを取り直すため、エンドポイントの API バージョンは何でもよい。
@@ -223,11 +225,11 @@ yarn stripe:backfill --since 2026-04-01            # 2026-04-01 0:00（JST）以
 yarn stripe:backfill --since 2026-04-01 --until 2026-10-01
 ```
 
-`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料が未確定だった決済も、再実行すると手数料が入る。
+`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料は通常 `charge.updated` で後から入るが、取りこぼした場合も再実行すれば入る。
 
 ### 5. 取り込みの確認
 
-受信したイベントは `stripe_events` に残る（`status` が `failed` の行は `error_message` に理由）。JPY 以外の決済は `failed` で記録され、取り込まれない。それ以外の失敗は Stripe が最大 3 日間再送し、成功すれば上書きされる。
+受信したイベントは `stripe_events` に残る（`status` が `failed` の行は `error_message` に理由）。JPY 以外の決済と、元の決済を特定できない返金・チャージバックは `failed` で記録され、再送されない。それ以外の失敗は Stripe が最大 3 日間再送し、成功すれば上書きされる。
 
 ## Supabase keep-alive（自動 Pause 対策）
 

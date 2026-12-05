@@ -44,7 +44,10 @@ CREATE TABLE stripe_payments (
 COMMENT ON TABLE stripe_payments IS 'Stripe の決済（1 行 = 1 決済）。顧客情報は氏名と顧客 ID のみ。詳細: docs/database.md 3.19';
 
 CREATE INDEX idx_stripe_payments_paid_at ON stripe_payments (paid_at);
-CREATE INDEX idx_stripe_payments_payment_intent_id ON stripe_payments (payment_intent_id);
+-- Backstop against storing one payment twice under different owners (e.g. a Checkout Session and
+-- the invoice it created): the second upsert fails loudly instead of double counting.
+CREATE UNIQUE INDEX idx_stripe_payments_payment_intent_id ON stripe_payments (payment_intent_id)
+  WHERE payment_intent_id IS NOT NULL;
 CREATE INDEX idx_stripe_payments_charge_id ON stripe_payments (charge_id);
 
 CREATE TRIGGER update_stripe_payments_updated_at

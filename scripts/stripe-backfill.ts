@@ -87,18 +87,24 @@ const main = async () => {
     console.warn(`${label}: ${count} 件を処理しました。`);
   };
 
-  // Invoices first (paid out of band invoices have no PaymentIntent), then every succeeded
-  // PaymentIntent, which resolves to its Checkout Session / invoice and is deduplicated by upsert.
+  // Invoices first, then every succeeded PaymentIntent, which resolves to its Checkout Session /
+  // invoice (invoices done in the first pass are skipped) and is deduplicated by upsert.
+  const ingestedInvoiceIds = new Set<string>();
   await run(
     "Invoice",
     stripe.invoices.list({ status: "paid", created, limit: 100 }),
-    (invoice: Stripe.Invoice) => ingestInvoice(deps, invoice.id),
+    async (invoice: Stripe.Invoice) => {
+      await ingestInvoice(deps, invoice.id);
+      ingestedInvoiceIds.add(invoice.id);
+    },
   );
   await run(
     "PaymentIntent",
     stripe.paymentIntents.list({ created, limit: 100 }),
     async (pi: Stripe.PaymentIntent) => {
-      if (pi.status === "succeeded") await ingestPaymentIntent(deps, pi.id);
+      if (pi.status === "succeeded") {
+        await ingestPaymentIntent(deps, pi.id, ingestedInvoiceIds);
+      }
     },
   );
   await run(

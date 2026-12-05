@@ -113,8 +113,7 @@ describe("invoiceToRecord", () => {
     const record = invoiceToRecord(
       invoice(),
       [invoiceLine()],
-      "pi_9",
-      charge({ id: "ch_9", created: 1 }),
+      [{ paymentIntentId: "pi_9", charge: charge({ id: "ch_9", created: 1 }) }],
     );
     if (isSkip(record)) throw new Error("skip");
     expect(record.payment).toMatchObject({
@@ -140,22 +139,75 @@ describe("invoiceToRecord", () => {
   });
 
   it("サブスクに紐づかない請求書は単発として扱う", () => {
-    const record = invoiceToRecord(invoice({ parent: null }), [], null, null);
+    const record = invoiceToRecord(invoice({ parent: null }), [], []);
     if (isSkip(record)) throw new Error("skip");
     expect(record.payment.kind).toBe("one_time");
     expect(record.payment.subscription_id).toBeNull();
   });
 
-  it("支払額が 0 円の請求書（トライアルなど）は対象外", () => {
+  it("複数回に分けて支払われた請求書は手数料を合計し、既定の支払いの PaymentIntent を持つ", () => {
+    const record = invoiceToRecord(
+      invoice(),
+      [],
+      [
+        { paymentIntentId: "pi_a", charge: charge({ id: "ch_a" }) },
+        {
+          paymentIntentId: "pi_b",
+          charge: charge({ id: "ch_b", balance_transaction: { fee: 20 } }),
+        },
+      ],
+    );
+    if (isSkip(record)) throw new Error("skip");
+    expect(record.payment.fee).toBe(200);
+    expect(record.payment.payment_intent_id).toBe("pi_a");
+    expect(record.payment.charge_id).toBe("ch_a");
+  });
+
+  it("どれかの支払いの手数料が未確定なら手数料は null", () => {
+    const record = invoiceToRecord(
+      invoice(),
+      [],
+      [
+        { paymentIntentId: "pi_a", charge: charge() },
+        { paymentIntentId: "pi_b", charge: null },
+      ],
+    );
+    if (isSkip(record)) throw new Error("skip");
+    expect(record.payment.fee).toBeNull();
+  });
+
+  it("Stripe 外で支払われた分は決済額に含めない", () => {
+    const record = invoiceToRecord(
+      invoice({ amount_paid: 3000, amount_paid_off_stripe: 1000 }),
+      [],
+      [],
+    );
+    if (isSkip(record)) throw new Error("skip");
+    expect(record.payment.amount).toBe(2000);
+  });
+
+  it("全額が Stripe 外で支払われた請求書は対象外", () => {
     expect(
-      isSkip(invoiceToRecord(invoice({ amount_paid: 0 }), [], null, null)),
+      isSkip(
+        invoiceToRecord(
+          invoice({ amount_paid: 3000, amount_paid_off_stripe: 3000 }),
+          [],
+          [],
+        ),
+      ),
     ).toBe(true);
   });
 
+  it("支払額が 0 円の請求書（トライアルなど）は対象外", () => {
+    expect(isSkip(invoiceToRecord(invoice({ amount_paid: 0 }), [], []))).toBe(
+      true,
+    );
+  });
+
   it("支払い済みでない請求書は対象外", () => {
-    expect(
-      isSkip(invoiceToRecord(invoice({ status: "open" }), [], null, null)),
-    ).toBe(true);
+    expect(isSkip(invoiceToRecord(invoice({ status: "open" }), [], []))).toBe(
+      true,
+    );
   });
 });
 

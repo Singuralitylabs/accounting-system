@@ -2,7 +2,7 @@
 -- and upsert_stripe_payment.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(24);
+SELECT plan(25);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -53,6 +53,12 @@ SELECT throws_ok(
     '{"source_type":"invoice","source_id":"in_x","kind":"one_time","amount":100,"currency":"jpy",
       "paid_at":"2026-12-01T00:00:00Z","livemode":false}'::jsonb, '{}'::jsonb)$$,
   '22023', NULL, '明細が配列でなければ拒否される');
+
+SELECT throws_ok(
+  $$SELECT public.upsert_stripe_payment(
+    '{"source_type":"invoice","source_id":"in_dup","kind":"one_time","payment_intent_id":"pi_1",
+      "amount":5000,"currency":"jpy","paid_at":"2026-12-01T00:00:00Z","livemode":false}'::jsonb, '[]'::jsonb)$$,
+  '23505', NULL, '同じ PaymentIntent を別の所属先で二重に登録できない');
 
 INSERT INTO public.stripe_refunds (id, payment_id, amount, status, refunded_at, livemode)
   SELECT 're_1', id, 1000, 'succeeded', '2026-12-02T00:00:00Z', false FROM public.stripe_payments;

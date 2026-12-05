@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import Stripe from "stripe";
 import { handleStripeWebhook } from "@/app/utils/stripe/handleStripeWebhook";
 import {
   createStripeGateway,
@@ -16,27 +17,31 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// One event makes several sequential Stripe calls (5 s timeout, 1 retry each).
+export const maxDuration = 60;
+
 // /api is outside the middleware login check (isPublicSkipPath), so the Stripe signature is the
 // only authentication here.
 export async function POST(request: NextRequest) {
-  if (!process.env.STRIPE_SECRET_KEY) {
-    console.error("STRIPE_SECRET_KEY が設定されていません。");
-    return NextResponse.json({ error: "not-configured" }, { status: 500 });
-  }
   const rawBody = await request.text();
   const signature = request.headers.get("stripe-signature");
-  const supabase = createServiceRoleSupabase();
-  const stripe = getStripeClient();
 
   const { status, body } = await handleStripeWebhook(rawBody, signature, {
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
-    expectLivemode: isLiveStripeKey(process.env.STRIPE_SECRET_KEY),
+    // Signature verification needs no API key.
     constructEvent: (payload, sig, secret) =>
-      stripe.webhooks.constructEvent(payload, sig, secret),
-    stripe: createStripeGateway(stripe),
-    repo: createStripePaymentRepository(supabase),
-    getEventStatus: (eventId) => getStripeEventStatus(supabase, eventId),
-    recordEvent: (row) => recordStripeEvent(supabase, row),
+      Stripe.webhooks.constructEvent(payload, sig, secret),
+    createProcessingDeps: () => {
+      const stripe = getStripeClient();
+      const supabase = createServiceRoleSupabase();
+      return {
+        expectLivemode: isLiveStripeKey(process.env.STRIPE_SECRET_KEY),
+        stripe: createStripeGateway(stripe),
+        repo: createStripePaymentRepository(supabase),
+        getEventStatus: (eventId) => getStripeEventStatus(supabase, eventId),
+        recordEvent: (row) => recordStripeEvent(supabase, row),
+      };
+    },
     logError: (message, error) => console.error(message, error),
   });
   return NextResponse.json(body, { status });

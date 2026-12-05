@@ -2,6 +2,7 @@ import Stripe from "stripe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   handleStripeWebhook,
+  type StripeProcessingDeps,
   type StripeWebhookDeps,
 } from "@/app/utils/stripe/handleStripeWebhook";
 import type { StripeGateway } from "@/app/utils/stripe/stripeEventProcessor";
@@ -9,6 +10,7 @@ import {
   checkoutLineItem,
   checkoutSession,
   paymentIntent,
+  refund,
 } from "../utils/stripeTestFixtures";
 
 const SECRET = "whsec_test_secret";
@@ -34,7 +36,7 @@ const gateway = (): StripeGateway => ({
   findCheckoutSessionIdByPaymentIntent: vi.fn(async () => null),
   retrieveInvoice: vi.fn(),
   listInvoiceLines: vi.fn(),
-  findInvoicePaymentIntentId: vi.fn(),
+  listInvoicePaymentIntentIds: vi.fn(),
   findInvoiceIdByPaymentIntent: vi.fn(async () => null),
   retrievePaymentIntent: vi.fn(async () => paymentIntent()),
   retrieveCharge: vi.fn(),
@@ -43,13 +45,10 @@ const gateway = (): StripeGateway => ({
   retrieveDispute: vi.fn(),
 });
 
-const createDeps = (
-  overrides: Partial<StripeWebhookDeps> = {},
-): StripeWebhookDeps => ({
-  webhookSecret: SECRET,
+const createProcessing = (
+  overrides: Partial<StripeProcessingDeps> = {},
+): StripeProcessingDeps => ({
   expectLivemode: false,
-  constructEvent: (body, sig, secret) =>
-    stripe.webhooks.constructEvent(body, sig, secret),
   stripe: gateway(),
   repo: {
     upsertPayment: vi.fn(async () => 1),
@@ -59,19 +58,32 @@ const createDeps = (
   },
   getEventStatus: vi.fn(async () => null),
   recordEvent: vi.fn(async () => {}),
+  ...overrides,
+});
+
+const createWebhook = (
+  processing: StripeProcessingDeps,
+  overrides: Partial<StripeWebhookDeps> = {},
+): StripeWebhookDeps => ({
+  webhookSecret: SECRET,
+  constructEvent: (body, sig, secret) =>
+    stripe.webhooks.constructEvent(body, sig, secret),
+  createProcessingDeps: vi.fn(() => processing),
   logError: vi.fn(),
   ...overrides,
 });
 
 describe("handleStripeWebhook", () => {
-  let deps: StripeWebhookDeps;
+  let deps: StripeProcessingDeps;
+  let webhook: StripeWebhookDeps;
   beforeEach(() => {
-    deps = createDeps();
+    deps = createProcessing();
+    webhook = createWebhook(deps);
   });
 
   it("署名が正しいイベントを処理して記録し、200 を返す", async () => {
     const body = payload();
-    const res = await handleStripeWebhook(body, sign(body), deps);
+    const res = await handleStripeWebhook(body, sign(body), webhook);
     expect(res.status).toBe(200);
     expect(deps.repo.upsertPayment).toHaveBeenCalledTimes(1);
     expect(deps.recordEvent).toHaveBeenCalledWith(
@@ -80,7 +92,7 @@ describe("handleStripeWebhook", () => {
   });
 
   it("署名ヘッダーが無ければ 400 で、何も書き込まない", async () => {
-    const res = await handleStripeWebhook(payload(), null, deps);
+    const res = await handleStripeWebhook(payload(), null, webhook);
     expect(res.status).toBe(400);
     expect(deps.recordEvent).not.toHaveBeenCalled();
   });
@@ -90,7 +102,7 @@ describe("handleStripeWebhook", () => {
     const res = await handleStripeWebhook(
       body,
       sign(body, "whsec_other"),
-      deps,
+      webhook,
     );
     expect(res.status).toBe(400);
     expect(deps.repo.upsertPayment).not.toHaveBeenCalled();
@@ -102,7 +114,7 @@ describe("handleStripeWebhook", () => {
     const res = await handleStripeWebhook(
       payload({ id: "evt_forged" }),
       sign(body),
-      deps,
+      webhook,
     );
     expect(res.status).toBe(400);
   });
@@ -112,33 +124,37 @@ describe("handleStripeWebhook", () => {
     const res = await handleStripeWebhook(
       body,
       sign(body),
-      createDeps({ webhookSecret: undefined }),
+      createWebhook(deps, { webhookSecret: undefined }),
     );
     expect(res.status).toBe(500);
   });
 
   it("処理済みのイベントの再送は何もせず 200", async () => {
-    deps = createDeps({
+    deps = createProcessing({
       getEventStatus: vi.fn(async () => "processed" as const),
     });
+    webhook = createWebhook(deps);
     const body = payload();
-    const res = await handleStripeWebhook(body, sign(body), deps);
+    const res = await handleStripeWebhook(body, sign(body), webhook);
     expect(res.status).toBe(200);
     expect(deps.repo.upsertPayment).not.toHaveBeenCalled();
     expect(deps.recordEvent).not.toHaveBeenCalled();
   });
 
   it("前回失敗したイベントの再送は処理し直す", async () => {
-    deps = createDeps({ getEventStatus: vi.fn(async () => "failed" as const) });
+    deps = createProcessing({
+      getEventStatus: vi.fn(async () => "failed" as const),
+    });
+    webhook = createWebhook(deps);
     const body = payload();
-    const res = await handleStripeWebhook(body, sign(body), deps);
+    const res = await handleStripeWebhook(body, sign(body), webhook);
     expect(res.status).toBe(200);
     expect(deps.repo.upsertPayment).toHaveBeenCalledTimes(1);
   });
 
   it("API キーとモードが異なるイベントは取り込まずに ignored として記録する", async () => {
     const body = payload({ livemode: true });
-    const res = await handleStripeWebhook(body, sign(body), deps);
+    const res = await handleStripeWebhook(body, sign(body), webhook);
     expect(res.status).toBe(200);
     expect(deps.repo.upsertPayment).not.toHaveBeenCalled();
     expect(deps.recordEvent).toHaveBeenCalledWith(
@@ -151,7 +167,7 @@ describe("handleStripeWebhook", () => {
       throw new Error("db down");
     });
     const body = payload();
-    const res = await handleStripeWebhook(body, sign(body), deps);
+    const res = await handleStripeWebhook(body, sign(body), webhook);
     expect(res.status).toBe(500);
     expect(deps.recordEvent).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed", error_message: "db down" }),
@@ -163,9 +179,41 @@ describe("handleStripeWebhook", () => {
       checkoutSession({ currency: "usd" }),
     );
     const body = payload();
-    const res = await handleStripeWebhook(body, sign(body), deps);
+    const res = await handleStripeWebhook(body, sign(body), webhook);
     expect(res.status).toBe(200);
     expect(deps.repo.upsertPayment).not.toHaveBeenCalled();
+    expect(deps.recordEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" }),
+    );
+  });
+  it("署名が不正なら処理用の依存（service role クライアント）を作らない", async () => {
+    const body = payload();
+    await handleStripeWebhook(body, sign(body, "whsec_other"), webhook);
+    expect(webhook.createProcessingDeps).not.toHaveBeenCalled();
+  });
+
+  it("署名は正しいが API キーが未設定なら 500", async () => {
+    webhook = createWebhook(deps, {
+      createProcessingDeps: () => {
+        throw new Error("STRIPE_SECRET_KEY が設定されていません。");
+      },
+    });
+    const body = payload();
+    const res = await handleStripeWebhook(body, sign(body), webhook);
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: "not-configured" });
+  });
+
+  it("元の決済を特定できない返金は failed として記録し、200 を返す（再送しても直らない）", async () => {
+    deps.stripe.retrieveRefund = vi.fn(async () =>
+      refund({ charge: null, payment_intent: null }),
+    );
+    const body = payload({
+      type: "refund.updated",
+      data: { object: { id: "re_1", object: "refund" } },
+    });
+    const res = await handleStripeWebhook(body, sign(body), webhook);
+    expect(res.status).toBe(200);
     expect(deps.recordEvent).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" }),
     );
