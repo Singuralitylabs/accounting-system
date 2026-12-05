@@ -181,6 +181,30 @@ describe("Stripe 決済の確定後の変更検知", () => {
     ]);
   });
 
+  it("チームはそのままで振り分け先の案件だけを変えても区分変更として検知される", () => {
+    const source = stripeSource("シンラボ");
+    const moved: StripePLSource = {
+      ...source,
+      mappings: source.mappings.map((mapping) => ({
+        ...mapping,
+        matter_id: 6,
+        matters: { title: "別の案件" },
+      })),
+    };
+    const result = diffClosingLines({
+      liveLines: buildLiveMonthLines({ ...empty, stripe: moved }),
+      closedLines: closedRows,
+      dismissals: [],
+    });
+    expect(
+      result.pending.map((diff) => [diff.key, diff.classificationChanged]),
+    ).toEqual([
+      ["stripe_sale:1", true],
+      ["stripe_refund:1", true],
+      ["stripe_fee:1", true],
+    ]);
+  });
+
   it("未振り分けに戻すと削除として検知され、理由は stripe_excluded", () => {
     const unassigned: PLMonthLines = { ...liveLines(), stripe: [] };
     const result = annotateDiffMoves(

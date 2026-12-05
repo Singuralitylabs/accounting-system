@@ -34,10 +34,36 @@ const invalid = (message: string): StripeAssignmentWriteResult => ({
   error: { kind: "validationFailed", message },
 });
 
-// Team must be an active option, so a typo cannot create a team that no report groups by.
-const validateTeam = async (
+type Supabase = ReturnType<typeof createServerSupabase>;
+
+// Team must be an active option (or the row's stored team, so a row whose team was later
+// deactivated stays editable), and a matter must belong to that team: otherwise the P&L would
+// put the revenue under one team while the matter detail shows another.
+const validateTarget = async (
+  supabase: Supabase,
   team: string,
+  matterId: number | null,
+  storedTeam: string | null,
 ): Promise<StripeAssignmentWriteResult | null> => {
+  if (matterId !== null) {
+    const { data, error } = await supabase
+      .from("matters")
+      .select("team")
+      .eq("id", matterId)
+      .maybeSingle();
+    if (error) {
+      console.error("案件の取得に失敗しました:", error);
+      return failure("案件の取得に失敗しました。");
+    }
+    if (!data) {
+      return invalid("選択した案件が見つかりません。画面を再読み込みしてください。");
+    }
+    if (data.team !== team) {
+      return invalid("案件のチームと振り分け先のチームが一致しません。");
+    }
+    return null;
+  }
+  if (storedTeam !== null && storedTeam === team) return null;
   const { options, error } = await getSelectOptions("team");
   if (error) {
     console.error("チームの選択肢の取得に失敗しました:", error);
@@ -47,6 +73,9 @@ const validateTeam = async (
     ? null
     : invalid("チームを選択してください。");
 };
+
+const STALE_ROW_MESSAGE =
+  "対象の振り分けが見つかりません。画面を再読み込みしてください。";
 
 export type SaveStripeItemMappingInput = {
   id?: number; // set = update that row
@@ -69,6 +98,32 @@ export const saveStripeItemMapping = async (
   const normalized = normalizeStripeAssignmentInput(input);
   if (!normalized.ok) return invalid(normalized.message);
   const { team, matterId } = normalized.value;
+  const supabase = createServerSupabase();
+
+  // Update changes only the target; product / price identify the row and stay as registered.
+  if (input.id !== undefined) {
+    const { data: stored, error: readError } = await supabase
+      .from("stripe_item_mappings")
+      .select("team")
+      .eq("id", input.id)
+      .maybeSingle();
+    if (readError) {
+      console.error("Stripe の振り分け表の取得に失敗しました:", readError);
+      return failure("振り分け表の保存に失敗しました。");
+    }
+    if (!stored) return invalid(STALE_ROW_MESSAGE);
+    const targetError = await validateTarget(supabase, team, matterId, stored.team);
+    if (targetError) return targetError;
+    const { data: updated, error: updateError } = await supabase
+      .from("stripe_item_mappings")
+      .update({ team, matter_id: matterId })
+      .eq("id", input.id)
+      .select("id");
+    if (updateError) return mappingWriteFailure(updateError);
+    if (!updated || updated.length === 0) return invalid(STALE_ROW_MESSAGE);
+    return {};
+  }
+
   const productId =
     typeof input.productId === "string" ? input.productId.trim() : "";
   const priceId =
@@ -76,34 +131,35 @@ export const saveStripeItemMapping = async (
   const itemName =
     typeof input.itemName === "string" ? input.itemName.trim() : "";
   if (productId === "") return invalid("商品 ID がありません。");
-  const teamError = await validateTeam(team);
-  if (teamError) return teamError;
+  const targetError = await validateTarget(supabase, team, matterId, null);
+  if (targetError) return targetError;
 
-  const supabase = createServerSupabase();
-  const row = {
-    product_id: productId,
-    price_id: priceId,
-    item_name: itemName || productId,
-    team,
-    matter_id: matterId,
-  };
-  const { error: writeError } =
-    input.id !== undefined
-      ? await supabase.from("stripe_item_mappings").update(row).eq("id", input.id)
-      : await supabase.from("stripe_item_mappings").insert(row);
-  if (writeError) {
-    console.error("Stripe の振り分け表の保存に失敗しました:", writeError);
-    if (writeError.code === UNIQUE_VIOLATION) {
-      return invalid(
-        "この商品（価格）はすでに振り分け表に登録されています。画面を再読み込みしてください。",
-      );
-    }
-    if (writeError.code === FOREIGN_KEY_VIOLATION) {
-      return invalid("選択した案件が見つかりません。画面を再読み込みしてください。");
-    }
-    return failure("振り分け表の保存に失敗しました。");
-  }
+  const { error: insertError } = await supabase
+    .from("stripe_item_mappings")
+    .insert({
+      product_id: productId,
+      price_id: priceId,
+      item_name: itemName || productId,
+      team,
+      matter_id: matterId,
+    });
+  if (insertError) return mappingWriteFailure(insertError);
   return {};
+};
+
+const mappingWriteFailure = (writeError: {
+  code?: string;
+}): StripeAssignmentWriteResult => {
+  console.error("Stripe の振り分け表の保存に失敗しました:", writeError);
+  if (writeError.code === UNIQUE_VIOLATION) {
+    return invalid(
+      "この商品（価格）はすでに振り分け表に登録されています。画面を再読み込みしてください。",
+    );
+  }
+  if (writeError.code === FOREIGN_KEY_VIOLATION) {
+    return invalid("選択した案件が見つかりません。画面を再読み込みしてください。");
+  }
+  return failure("振り分け表の保存に失敗しました。");
 };
 
 export const deleteStripeItemMapping = async (
@@ -138,16 +194,32 @@ export const saveStripePaymentAssignment = async (
   if (!isPositiveId(input.paymentId)) return invalid("決済の指定が不正です。");
   const normalized = normalizeStripeAssignmentInput(input);
   if (!normalized.ok) return invalid(normalized.message);
-  const teamError = await validateTeam(normalized.value.team);
-  if (teamError) return teamError;
+  const { team, matterId } = normalized.value;
+  const supabase = createServerSupabase();
+  const { data: stored, error: readError } = await supabase
+    .from("stripe_payment_assignments")
+    .select("team")
+    .eq("payment_id", input.paymentId)
+    .maybeSingle();
+  if (readError) {
+    console.error("Stripe 決済の割り当ての取得に失敗しました:", readError);
+    return failure("決済の割り当ての保存に失敗しました。");
+  }
+  const targetError = await validateTarget(
+    supabase,
+    team,
+    matterId,
+    stored?.team ?? null,
+  );
+  if (targetError) return targetError;
 
-  const { error: writeError } = await createServerSupabase()
+  const { error: writeError } = await supabase
     .from("stripe_payment_assignments")
     .upsert(
       {
         payment_id: input.paymentId,
-        team: normalized.value.team,
-        matter_id: normalized.value.matterId,
+        team,
+        matter_id: matterId,
       },
       { onConflict: "payment_id" },
     );

@@ -151,7 +151,7 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 
 確定時点の案件の売上・費用、管理費、経理追加収支、Stripe 決済を 1 行ずつ保持するスナップショット（実績額・調整額・調整理由を含む）。`(closing_id, source_type, source_id)` が UNIQUE。`source_type` は business / cost / recurring_cost / extra_entry / stripe_sale / stripe_refund / stripe_fee。CHECK で種別ごとに必要な列が揃っていることを担保する。
 
-- Stripe の行（migration 48）は `source_id` が `stripe_payments.id` で、決済 1 件ごとに売上（stripe_sale、プラス）・その月の返金の合計（stripe_refund、マイナス）・手数料（stripe_fee、管理費。`item` は「支払手数料」）を持つ。`category` は常に `Stripe`（差分は金額とチームで比較するため、行ごとに変えない）。`matter_id` / `matter_title` は案件に振り分けたときだけ（揃って NULL か揃って非 NULL）。
+- Stripe の行（migration 48）は `source_id` が `stripe_payments.id` で、決済 1 件ごとに売上（stripe_sale、プラス）・その月の返金の合計（stripe_refund、マイナス）・手数料（stripe_fee、管理費。`item` は「支払手数料」）を持つ。`category` は常に `Stripe`（差分の比較では `matter_id` を加えた値を使い、案件の付け替えも検知する。`app/utils/stripeAssignment.ts` の `stripeDiffCategory`）。`matter_id` / `matter_title` は案件に振り分けたときだけ（揃って NULL か揃って非 NULL）。
 
 - `source_id` / `matter_id` / `matter_user_id` には FK を張らない（元の行や案件が消えても確定値を残すため）。
 - JSON 1 カラムにせず正規化しているのは、チームリーダー向けの行単位 RLS（`team` / `matter_user_id`）と、確定後の変更検知（3.17）の明細単位の突き合わせ・反映のため。

@@ -61,8 +61,15 @@ export const EMPTY_STRIPE_PL_SOURCE: StripePLSource = {
   assignments: [],
 };
 
-// Stored in closing lines' category; diffs compare it, so it must never vary per line.
+// Stored in closing lines' category (constant per line).
 export const STRIPE_LINE_CATEGORY = "Stripe";
+
+// Category used when comparing Stripe lines for post-closing diffs: includes the matter so moving a
+// payment to another matter of the same team is still detected (and covered by skip records).
+export const stripeDiffCategory = (matterId: number | null): string =>
+  matterId === null
+    ? STRIPE_LINE_CATEGORY
+    : `${STRIPE_LINE_CATEGORY}:#${matterId}`;
 export const STRIPE_FEE_ITEM = "支払手数料";
 export const STRIPE_NO_ITEM_NAME = "（項目名なし）";
 
@@ -240,7 +247,7 @@ const SOURCE_ORDER: Record<StripeLine["sourceType"], number> = {
   stripe_fee: 2,
 };
 
-// Sales and fees count in the paid month, refunds in the refund month (decision 2 of #267).
+// Sales and fees count in the paid month, refunds in the refund month.
 // Unassigned payments produce no lines; see summarizeStripeUnassigned.
 export const buildStripeMonthLines = (
   month: string,

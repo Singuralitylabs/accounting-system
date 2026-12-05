@@ -97,4 +97,35 @@ describe("StripeUnassignedList", () => {
     );
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
+
+  it("案件を選ぶとチームは案件のチームになる", async () => {
+    saveStripeItemMapping.mockClear().mockResolvedValue({});
+    renderWithMantine(
+      <StripeUnassignedList
+        payments={[
+          payment(1, [
+            { product_id: "prod_1", price_id: null, name: "体験会" },
+          ]),
+        ]}
+        routing={{
+          ...routing,
+          matters: [{ id: 5, title: "体験会案件", team: "広報" }],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "振り分け表に登録" }));
+    fireEvent.click(await screen.findByRole("textbox", { name: /案件/ }));
+    const option = await vi.waitFor(() => {
+      const el = document.querySelector('[role="option"][value="5"]');
+      if (!el) throw new Error("option not found");
+      return el as HTMLElement;
+    });
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(saveStripeItemMapping).toHaveBeenCalledWith(
+        expect.objectContaining({ team: "広報", matterId: 5 }),
+      ),
+    );
+  });
 });

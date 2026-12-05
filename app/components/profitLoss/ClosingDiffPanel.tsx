@@ -345,7 +345,10 @@ const ClosingDiffPanel = ({ report, loadingMatterId, onShowMatter }: Props) => {
                     afterCategory &&
                     beforeCategory !== afterCategory && (
                       <span className="block text-xs text-gray-500">
-                        分類: {beforeCategory} → {afterCategory}
+                        {/* Stripe lines carry the matter in the compared category. */}
+                        {isStripeDiff(diff)
+                          ? "振り分け先の案件が変更された"
+                          : `分類: ${beforeCategory} → ${afterCategory}`}
                       </span>
                     )}
                 </Table.Td>

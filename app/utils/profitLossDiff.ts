@@ -20,8 +20,8 @@ import {
 import { LabelIndex, buildLabelIndex } from "./profitLossLogic";
 import {
   STRIPE_FEE_ITEM,
-  STRIPE_LINE_CATEGORY,
   isStripeSourceType,
+  stripeDiffCategory,
 } from "./stripeAssignment";
 import { addMonths } from "./formatter";
 
@@ -98,7 +98,7 @@ const liveComparableLines = (lines: PLMonthLines): ComparableLine[] => [
     item: line.sourceType === "stripe_fee" ? STRIPE_FEE_ITEM : null,
     actualAmount: line.amount,
     team: line.team,
-    category: STRIPE_LINE_CATEGORY,
+    category: stripeDiffCategory(line.matterId),
   })),
 ];
 
@@ -116,7 +116,9 @@ const closedComparableLines = (rows: ClosingLineInput[]): ComparableLine[] =>
       item: row.item,
       actualAmount: Number(row.actual_amount ?? 0),
       team: row.team ?? "",
-      category: row.category ?? "",
+      category: isStripeSourceType(row.source_type)
+        ? stripeDiffCategory(row.matter_id)
+        : (row.category ?? ""),
     }));
 
 export type LiveDiffState = {

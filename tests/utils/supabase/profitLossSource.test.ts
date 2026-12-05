@@ -14,6 +14,7 @@ import {
 import { createServerSupabase } from "@/app/utils/supabase/clients";
 import {
   collectLabelTargetIds,
+  fetchLiveSourceRows,
   fetchReportSourceRows,
 } from "@/app/utils/supabase/profitLossSource";
 import type { ReportSourceRows } from "@/app/utils/supabase/profitLossSource";
@@ -830,5 +831,69 @@ describe("fetchReportSourceRows の調整対象行の補完取得（supplement�
           call.args[0] === "id",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("fetchLiveSourceRows の Stripe 決済の取得", () => {
+  const stripeTables = (): Record<string, FakeRow[]> => ({
+    get_stripe_pl_payments: [
+      {
+        id: 1,
+        paid_at: "2026-07-01T00:00:00+00:00",
+        amount: 11000,
+        fee: 396,
+        items: [{ product_id: "prod_1", price_id: "price_1", name: "体験会" }],
+        refunds: [],
+      },
+    ],
+    stripe_item_mappings: [
+      {
+        id: 4,
+        product_id: "prod_1",
+        price_id: null,
+        team: "広報",
+        matter_id: 5,
+        matters: { title: "体験会" },
+      },
+    ],
+    stripe_payment_assignments: [],
+  });
+
+  it("期間の JST の月初を境界にして get_stripe_pl_payments を呼び、振り分け表と合わせて返す", async () => {
+    const { calls } = fakeSupabase(stripeTables());
+    const rows = await fetchLiveSourceRows({
+      startMonth: "2026-07",
+      endMonth: "2026-08",
+    });
+    expect(
+      calls.find((call) => call.method === "rpc")?.args[0],
+    ).toEqual({
+      p_start: "2026-06-30T15:00:00.000Z",
+      p_end: "2026-08-31T15:00:00.000Z",
+    });
+    expect(rows?.stripe.payments).toHaveLength(1);
+    expect(rows?.stripe.payments[0]).toMatchObject({ id: 1, amount: 11000, fee: 396 });
+    expect(rows?.stripe.mappings).toEqual(stripeTables().stripe_item_mappings);
+  });
+
+  it("Stripe 決済の取得に失敗したら null を返す", async () => {
+    fakeSupabase(stripeTables());
+    const client = vi.mocked(createServerSupabase)() as unknown as {
+      rpc: ReturnType<typeof vi.fn>;
+    };
+    const failing: Record<string, unknown> = {};
+    failing.gt = () => failing;
+    failing.order = () => failing;
+    failing.limit = () =>
+      Promise.resolve({
+        data: null,
+        error: { message: "boom" } as PostgrestError,
+      });
+    client.rpc.mockImplementation(() => failing);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(
+      await fetchLiveSourceRows({ startMonth: "2026-07", endMonth: "2026-07" }),
+    ).toBeNull();
+    consoleError.mockRestore();
   });
 });

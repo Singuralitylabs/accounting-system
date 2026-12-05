@@ -55,14 +55,20 @@ const StripeAssignmentModal = ({
   );
   const [isSaving, setIsSaving] = useState(false);
 
-  // Keeps a team that is no longer an active option selectable when editing an existing row.
-  const teamOptions = useMemo(
-    () =>
-      initial?.team && !teamList.includes(initial.team)
-        ? [...teamList, initial.team]
-        : teamList,
-    [teamList, initial?.team],
+  const matterTeamById = useMemo(
+    () => new Map(matters.map((matter) => [String(matter.id), matter.team])),
+    [matters],
   );
+  // Keeps the stored team (and the selected matter's team) selectable even if no longer active.
+  const teamOptions = useMemo(() => {
+    const extra = [initial?.team, team].filter(
+      (value): value is string => !!value && !teamList.includes(value),
+    );
+    return [
+      ...teamList,
+      ...extra.filter((value, i) => extra.indexOf(value) === i),
+    ];
+  }, [teamList, initial?.team, team]);
   const matterOptions = useMemo(
     () =>
       [...matters]
@@ -73,6 +79,18 @@ const StripeAssignmentModal = ({
         })),
     [matters],
   );
+
+  // The server rejects a matter of another team, so the two selections are kept consistent here.
+  const handleMatterChange = (value: string | null) => {
+    setMatterId(value);
+    const matterTeam = value ? matterTeamById.get(value) : undefined;
+    if (matterTeam) setTeam(matterTeam);
+  };
+
+  const handleTeamChange = (value: string | null) => {
+    setTeam(value);
+    if (matterId && matterTeamById.get(matterId) !== value) setMatterId(null);
+  };
 
   const handleClose = () => {
     if (isSaving) return;
@@ -126,7 +144,7 @@ const StripeAssignmentModal = ({
           placeholder="チームを選択"
           data={teamOptions}
           value={team}
-          onChange={setTeam}
+          onChange={handleTeamChange}
           required
           searchable
         />
@@ -135,7 +153,8 @@ const StripeAssignmentModal = ({
           placeholder="案件を選択（未選択ならチームのみ）"
           data={matterOptions}
           value={matterId}
-          onChange={setMatterId}
+          onChange={handleMatterChange}
+          description="案件を選ぶとチームは案件のチームになります"
           searchable
           clearable
           nothingFoundMessage="該当する案件がありません"

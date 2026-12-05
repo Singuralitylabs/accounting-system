@@ -152,7 +152,7 @@ CREATE INDEX idx_stripe_refunds_refunded_at ON stripe_refunds (refunded_at);
 
 -- ===== Closing lines: Stripe line types =====
 -- stripe_sale (+, revenue), stripe_refund (-, revenue), stripe_fee (+, admin cost). source_id is
--- stripe_payments.id; category is always 'Stripe' (diffs compare team and amount).
+-- stripe_payments.id; category is always 'Stripe' (diffs add the matter id to it when comparing).
 ALTER TABLE profit_loss_closing_lines
   DROP CONSTRAINT profit_loss_closing_lines_source_type_check,
   DROP CONSTRAINT profit_loss_closing_lines_fields_check;

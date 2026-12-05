@@ -186,6 +186,95 @@ describe("profitLossClosings の Server Action（Issue #148 / #149）", () => {
     ]);
   });
 
+  it("Stripe 決済の明細も、サーバで集計し直した振り分け先で反映・見送りする", async () => {
+    fetchReportSourceRows.mockResolvedValue(
+      rows({
+        stripe: {
+          payments: [
+            {
+              id: 3,
+              paid_at: "2026-08-05T01:00:00+00:00",
+              amount: 11000,
+              fee: 396,
+              items: [
+                {
+                  line_no: 1,
+                  product_id: "prod_1",
+                  price_id: "price_1",
+                  name: "体験会",
+                  amount: 11000,
+                },
+              ],
+              refunds: [],
+            },
+          ],
+          mappings: [
+            {
+              id: 1,
+              product_id: "prod_1",
+              price_id: null,
+              team: "広報",
+              matter_id: 5,
+              matters: { title: "体験会案件" },
+            },
+          ],
+          assignments: [],
+        },
+      }),
+    );
+    const stripePresent = (actualAmount: number) => ({
+      present: true,
+      actualAmount,
+      team: "広報",
+      category: "Stripe:#5",
+    });
+
+    expect(
+      await applyClosingDiffs("2026-08", [
+        { sourceType: "stripe_sale", sourceId: 3, expected: stripePresent(11000) },
+        { sourceType: "stripe_fee", sourceId: 3, expected: stripePresent(396) },
+      ]),
+    ).toEqual({});
+    const [, applyArgs] = rpc.mock.calls[0];
+    expect(applyArgs.p_upsert_lines).toEqual([
+      expect.objectContaining({
+        source_type: "stripe_sale",
+        source_id: 3,
+        actual_amount: 11000,
+        team: "広報",
+        category: "Stripe",
+        matter_id: 5,
+        matter_title: "体験会案件",
+      }),
+      expect.objectContaining({
+        source_type: "stripe_fee",
+        source_id: 3,
+        actual_amount: 396,
+        category: "Stripe",
+        item: "支払手数料",
+      }),
+    ]);
+
+    rpc.mockClear();
+    expect(
+      await dismissClosingDiffs("2026-08", [
+        { sourceType: "stripe_sale", sourceId: 3, expected: stripePresent(11000) },
+      ]),
+    ).toEqual({});
+    const [name, dismissArgs] = rpc.mock.calls[0];
+    expect(name).toBe("dismiss_profit_loss_closing_diffs");
+    expect(dismissArgs.p_dismissals).toEqual([
+      {
+        source_type: "stripe_sale",
+        source_id: 3,
+        live_present: true,
+        live_actual_amount: 11000,
+        live_team: "広報",
+        live_category: "Stripe:#5",
+      },
+    ]);
+  });
+
   it("不正なキー・未確定の月・権限不足は DB へ書き込まない", async () => {
     expect(
       (
