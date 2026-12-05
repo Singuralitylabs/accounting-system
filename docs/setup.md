@@ -189,7 +189,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 
 - Secret 名は `.env.local` の変数名と一致しない（URL 用は `SUPABASE_URL` ではない。ジョブ内で `SUPABASE_URL` に展開しているだけ）。
 - URL は `https://` 付きで登録する（末尾スラッシュや前後の空白は無視。形式不正は「URL 形式が不正」で fail）。
-- キーは **Project Settings > API Keys** の **Publishable and secret API keys** タブの publishable key（`sb_publishable_...`）。JWT ではないため、ワークフローは `apikey` ヘッダーだけに載せる（`Authorization: Bearer` に載せると `Invalid JWT` になりうる）。
+- キーは **Project Settings > API Keys** の **Publishable and secret API keys** タブの publishable key（`sb_publishable_...`）。JWT ではないため、ワークフローは `apikey` ヘッダーだけに載せる（`Authorization: Bearer` は `apikey` と同じ値のときだけ許可される）。
 - キーをローテーションしたら Secrets も差し替え、手動実行で 200 を確認する。
 
 ### 動作確認（手動実行）

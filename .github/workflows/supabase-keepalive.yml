@@ -67,7 +67,7 @@ jobs:
 
           endpoint="https://${host}/rest/v1/select_options?select=id&limit=1"
 
-          # Publishable keys are not JWTs: send them on the apikey header only, never as Authorization: Bearer.
+          # Publishable keys are not JWTs: the apikey header alone is enough (a Bearer value is accepted only when identical to apikey), so Authorization is omitted.
           # When no response is obtained (e.g. DNS failure while paused) curl exits non-zero; keep the exit code and fail. --retry-all-errors retries transient resolution/connection failures (worst case about 100 s, within timeout-minutes).
           rc=0
           status="$(curl --silent --show-error \
