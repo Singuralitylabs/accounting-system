@@ -15,7 +15,7 @@ export const createServerSupabase = () => {
 
   return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookies: {
         getAll() {
@@ -37,8 +37,8 @@ export const createServerSupabase = () => {
 };
 
 /**
- * Server-only service-role client for routes without a session cookie, where the anon key + RLS cannot
- * read: the cron route (`app/api/cron/budget-declaration-reminder/route.ts`, read-only) and the Stripe
+ * Server-only service-role client for routes without a session cookie, where the publishable key +
+ * RLS cannot read: the cron route (`app/api/cron/budget-declaration-reminder/route.ts`, read-only) and the Stripe
  * webhook / backfill (`app/api/stripe/webhook/route.ts`, `scripts/stripe-backfill.ts`; the only
  * writers of stripe_* tables). Bypasses RLS, so never expose the key. Use createServerSupabase
  * everywhere else.
@@ -46,7 +46,7 @@ export const createServerSupabase = () => {
 export const createServiceRoleSupabase = () =>
   createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    process.env.SUPABASE_SECRET_KEY!,
     {
       auth: { persistSession: false },
       global: { fetch: createPostgrestFetch() },

@@ -209,7 +209,7 @@ RLS は行スコープのゲートで、テーブルへの `GRANT SELECT / INSER
 
 新規テーブルは DEFAULT PRIVILEGES の設定差で 403 に戻らないよう、マイグレーション内でも `GRANT` を明示する（例: `20260830050000_19_budget_declarations.sql`）。あわせて、未ログイン（anon）が触らないテーブルは `REVOKE ALL ... FROM anon` で権限側でも閉じる（RLS だけがゲートだと、将来 `TO anon` のポリシーを足した・RLS を外した瞬間にフル CRUD が開くため）。
 
-例外として `select_options` は Supabase keep-alive（`docs/setup.md`）が anon key で SELECT するため anon の SELECT を維持する（5.5）。
+例外として `select_options` は Supabase keep-alive（`docs/setup.md`）が publishable key（`anon` ロール）で SELECT するため anon の SELECT を維持する（5.5）。
 
 ### 5.1 profiles テーブル
 
