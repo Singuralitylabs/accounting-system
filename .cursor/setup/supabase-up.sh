@@ -9,8 +9,8 @@ cd "$REPO_ROOT"
 # Pin the CLI version validated with this environment (do not follow
 # releases/latest — that would pull different embedded service images).
 # Keep in sync with the "supabase" devDependency version in package.json.
-SUPABASE_CLI_VERSION="2.115.0"
-SUPABASE_CLI_DEB_SHA256="7f69e3d1ee45efd3ea0524c1628768217667b498162d647713a10fd5ecbd0275"
+SUPABASE_CLI_VERSION="3.5.0"
+SUPABASE_CLI_DEB_SHA256="19fbe60f2dbf341f605354c622cfc09730f20f827c2b165746328dd741c46697"
 
 # --- Install the Supabase CLI if missing (defensive; normally baked in) ---
 if ! command -v supabase >/dev/null 2>&1; then
@@ -137,7 +137,7 @@ echo "[supabase-up] Supabase database is accepting connections."
 
 # Apply any migrations that were added after this volume was first created
 # (`supabase start` alone does not apply later files). Idempotent.
-supabase migration up --local
+supabase migration up
 
 # --- Generate .env.local from the live, healthy Supabase status ---
 # PROJECT_ID and the non-status values were resolved before start.

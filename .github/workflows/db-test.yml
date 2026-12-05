@@ -21,8 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          # Track the latest CLI (stable subcommands); pin the version if it breaks.
-          version: latest
+          # Keep in sync with the "supabase" devDependency in package.json (and .cursor/setup/supabase-up.sh):
+          # a CLI release can reject supabase/config.toml, so CI must not drift from local.
+          version: 3.5.0
       # Migrations and tests use auth.users, so start the local stack including Auth (applies supabase/migrations).
       - name: Start local Supabase
         run: supabase start

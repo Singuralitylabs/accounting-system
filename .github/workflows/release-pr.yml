@@ -410,8 +410,8 @@ jobs:
           SUPABASE_READONLY_DB_PASSWORD: ${{ secrets.SUPABASE_READONLY_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          # Do not log connection info (no set -x / -v). The manual-check note assumes a supabase-linked project and uses npx: passing --db-url with a password via yarn makes yarn v1 print the whole command line.
-          MANUAL_CHECK="手元で \`npx supabase migration list\`（\`supabase link\` 済みの本番プロジェクト）を実行して確認してください。"
+          # Do not log connection info (no set -x / -v). The manual-check note assumes a supabase-linked project and uses npx: passing a connection string (--remote=<url>) via yarn makes yarn v1 print the whole command line.
+          MANUAL_CHECK="手元で \`npx supabase migration list --remote\`（\`supabase link\` 済みの本番プロジェクト）を実行して確認してください。"
           fallback() {
             {
               echo "body<<MIGRATION_LIST_EOF"
@@ -447,14 +447,15 @@ jobs:
           fi
 
           # Use the Session Pooler connection string (direct connections may be IPv6-only and unreachable).
-          if OUTPUT=$(PGPASSWORD="$SUPABASE_READONLY_DB_PASSWORD" ./node_modules/.bin/supabase migration list --db-url "$SUPABASE_READONLY_DB_URL" 2>&1); then
+          if OUTPUT=$(PGPASSWORD="$SUPABASE_READONLY_DB_PASSWORD" ./node_modules/.bin/supabase migration list --remote="$SUPABASE_READONLY_DB_URL" 2>&1); then
             # Fail closed (no PR) if the output contains the password.
             if [[ "$OUTPUT" == *"$SUPABASE_READONLY_DB_PASSWORD"* ]]; then
               echo "::error::migration list の出力にパスワードが含まれているため中断します（Issue #195）。"
               exit 1
             fi
             # A row with exactly one of Local / Remote empty is an unapplied file (Remote empty) or a history entry missing locally (Local empty). The header and separator rows have both columns filled.
-            if printf '%s\n' "$OUTPUT" | awk -F'|' 'NF >= 3 { l = $1; r = $2; gsub(/[[:space:]]/, "", l); gsub(/[[:space:]]/, "", r); if ((l == "") != (r == "")) found = 1 } END { exit !found }'; then
+            # The CLI wraps cells in backticks and renders an empty cell as "` `", so strip backticks as well as spaces.
+            if printf '%s\n' "$OUTPUT" | awk -F'|' 'NF >= 3 { l = $1; r = $2; gsub(/[[:space:]`]/, "", l); gsub(/[[:space:]`]/, "", r); if ((l == "") != (r == "")) found = 1 } END { exit !found }'; then
               MISMATCH=true
             else
               MISMATCH=false
@@ -516,7 +517,7 @@ jobs:
           fi
 
           if [ "$MIGRATION_CONFIRMED" != "true" ]; then
-            MIGRATION_NOTICE="> ⚠️ 本番DBへの自動接続ができなかったため、手元で \`npx supabase migration list\`（\`supabase link\` 済みの本番プロジェクト。\`yarn\` 経由で \`--db-url\` を渡さない）を実行して未適用分を確認してください。"
+            MIGRATION_NOTICE="> ⚠️ 本番DBへの自動接続ができなかったため、手元で \`npx supabase migration list --remote\`（\`supabase link\` 済みの本番プロジェクト。\`yarn\` 経由で接続文字列を渡さない）を実行して未適用分を確認してください。"
           else
             MIGRATION_NOTICE=""
           fi
@@ -551,7 +552,7 @@ jobs:
           CHECKLIST_ITEMS=""
           if [ "$HAS_MIGRATIONS_ADDED" = "true" ] || [ "$HAS_MIGRATIONS_CHANGED" = "true" ]; then
             # shellcheck disable=SC2016 # backticks are Markdown code, not to be expanded
-            CHECKLIST_ITEMS="$CHECKLIST_ITEMS"$'- [ ] 上記マイグレーションを本番 Supabase に適用済み（`supabase migration list` で履歴一致を確認。`db push` は手動実行）\n'
+            CHECKLIST_ITEMS="$CHECKLIST_ITEMS"$'- [ ] 上記マイグレーションを本番 Supabase に適用済み（`supabase migration list --remote` で履歴一致を確認。`supabase db push --remote` は手動実行）\n'
           fi
           # Without an automatic prod DB connection the migration list cannot be compared, so ask for a manual check. When it was read and shows unapplied files (e.g. left over from an earlier release) while release..main has no migration changes, ask to resolve them; otherwise the "applied" item above already covers it.
           if [ "$MIGRATION_CONFIRMED" != "true" ]; then
@@ -570,7 +571,7 @@ jobs:
           # The free plan has no managed backups, so a destructive migration is guarded by a manual SQL dump instead.
           if [ "$HAS_BREAKING" = "true" ]; then
             # shellcheck disable=SC2016 # backticks are Markdown code, not to be expanded
-            CHECKLIST_ITEMS="$CHECKLIST_ITEMS"$'- [ ] 本番 DB のバックアップを SQL 形式で取得した（無料プランでは自動バックアップが使えないため、`supabase db dump --linked --data-only -f data.sql` などで手動取得する。手順は docs/setup.md）\n'
+            CHECKLIST_ITEMS="$CHECKLIST_ITEMS"$'- [ ] 本番 DB のバックアップを SQL 形式で取得した（無料プランでは自動バックアップが使えないため、`supabase db dump --remote --data-only -f data.sql` などで手動取得する。手順は docs/setup.md）\n'
           fi
           if [ "$HAS_HOOK" = "true" ]; then
             CHECKLIST_ITEMS="$CHECKLIST_ITEMS"$'- [ ] Custom Access Token Hook の有効化はマイグレーション適用後に行う（docs/database.md）\n'

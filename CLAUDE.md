@@ -29,7 +29,7 @@ supabase start | stop | reset   # local Supabase (reset re-applies supabase/migr
 - Never push directly to `main`; go through a working branch + PR.
 - **`release` (production) is reached only via `main`.** PRs target `main`; never open a PR from a working branch to `release`. Only the `main` → `release` release cut updates `release` (production hotfixes also land on `main` first).
 - **Never merge PRs** (`gh pr merge`, GitHub MCP merge, merge / push to `main`). Only the user merges. Your scope ends at green CI + completed review.
-- Production release follows `docs/release.md`. The release PR and tag are created by GitHub Actions; applying migrations to the production DB (`supabase db push`) is manual; no workflow runs it.
+- Production release follows `docs/release.md`. The release PR and tag are created by GitHub Actions; applying migrations to the production DB (`supabase db push --remote`; CLI 3 targets the local DB without `--remote`) is manual; no workflow runs it.
 
 ## Comment policy
 
