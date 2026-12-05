@@ -3,7 +3,7 @@
 //
 // Usage (docs/setup.md):
 //   yarn stripe:backfill --since 2026-04-01 [--until 2026-12-01]
-// Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / STRIPE_SECRET_KEY from .env.local.
+// Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY / STRIPE_SECRET_KEY from .env.local.
 // Objects are selected by their Stripe creation time (JST dates); an invoice created before --since
 // but paid after it is not picked up, so start a little earlier than needed.
 
@@ -52,10 +52,10 @@ const parseArgs = (argv: string[]) => {
 const main = async () => {
   const { created } = parseArgs(process.argv.slice(2));
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = process.env.SUPABASE_SECRET_KEY;
   if (!supabaseUrl || !serviceKey) {
     throw new Error(
-      "NEXT_PUBLIC_SUPABASE_URL と SUPABASE_SERVICE_ROLE_KEY を設定してください。",
+      "NEXT_PUBLIC_SUPABASE_URL と SUPABASE_SECRET_KEY を設定してください。",
     );
   }
   const stripe = getStripeClient();

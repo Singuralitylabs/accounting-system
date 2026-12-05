@@ -423,7 +423,7 @@ admin のみ。画面は [5.3.9](#539-管理画面)。選択肢（チーム / �
 - 文面はメッセージ 1 行目のテンプレートで、プレースホルダは `{month}`（対象月。例: 2026年10月）と `{deadline}`（期限日）。既定文面は `【事前収支申告リマインド】{month}分の事前収支申告が未申告・未完了のチームがあります。`。日本語や記号を含む波括弧（`{至急}` など）は通常の文字として扱う（英数字と `_` の未知の識別子は保存できない）。未知のプレースホルダ・空・1000 文字超は保存できない。例: 15 日は予告、20 日は「本日期限」のように日ごとに変えられる
 - 編集は `/budget-declarations` の「リマインド設定」（admin / accounting のみ。[5.3.14](#5314-事前収支申告画面)）。保存は全置換 RPC（`replace_budget_declaration_reminder_days`）で 1 トランザクションに行う
 - 対象日に、翌月（JST）分の申告が無い、または未完了（入力中）のチームを抽出する（全チームが申告済み（完了）なら通知しない。翌月が確定済み（[4.20.8](#4208-月次確定)）なら通知せずスキップする）。未申告チームのチームリーダー（`profiles.is_teamleader = true` かつ team が一致）の `slack_id` でメンションし（宛先はチームリーダーのみ。申告はチームの全メンバーができるが、メンバー全員にはメンションしない。チームリーダー不在のチームはチーム名のみの通知になるため、各チームにチームリーダーを設定しておく運用とする）、当日の文面の後ろにチーム名・期限（毎月 20 日）・申告ページ URL を付けて 1 通にまとめて `SLACK_WEBHOOK_URL` へ送る。`slack_id` 未設定のリーダーやリーダー不在のチームはメンションなしでチーム名のみ通知する
-- cron ハンドラは認証セッションを持たないため、`app/utils/supabase/budgetDeclarationReminderData.ts` に限り `SUPABASE_SERVICE_ROLE_KEY`（RLS を完全にバイパスできる強力なキー）の server-only クライアントで読み取る。キー自体の権限はこの用途に限定されないため、クライアントへ露出させない
+- cron ハンドラは認証セッションを持たないため、`app/utils/supabase/budgetDeclarationReminderData.ts` に限り `SUPABASE_SECRET_KEY`（RLS を完全にバイパスできる強力なキー）の server-only クライアントで読み取る。キー自体の権限はこの用途に限定されないため、クライアントへ露出させない
 - 申告ページ URL は Vercel が自動設定する `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` から組み立てる（追加の環境変数は不要）
 
 #### 4.20.7 定期明細（毎月固定の収入・支出）
@@ -535,7 +535,7 @@ admin のみ。画面は [5.3.9](#539-管理画面)。選択肢（チーム / �
 - `SLACK_WEBHOOK_URL`: Slack 通知用 Webhook URL
 - `SLACK_CHANNEL_NAME`（任意）: 「担当者に連絡」モーダルのタイトルに表示する投稿先チャンネル名。表示専用で、実際の投稿先は Webhook で決まる（[4.13](#413-slack-通知-f014)）
 - `CRON_SECRET`: Vercel Cron ルート（未申告リマインド）の認証用。`Authorization: Bearer` で照合し、不一致は 401
-- `SUPABASE_SERVICE_ROLE_KEY`: RLS を完全にバイパスできる強力なキー。cron ルート（読み取り）と Stripe の取り込み（Webhook ルート・バックフィル。stripe\_\* テーブルへの書き込み）でのみ使うが、キー自体の権限は絞られていないため、クライアントへ露出させない
+- `SUPABASE_SECRET_KEY`: RLS を完全にバイパスできる強力なキー。cron ルート（読み取り）と Stripe の取り込み（Webhook ルート・バックフィル。stripe\_\* テーブルへの書き込み）でのみ使うが、キー自体の権限は絞られていないため、クライアントへ露出させない
 - `STRIPE_SECRET_KEY`: Stripe API キー。読み取り権限だけの制限付きキー（`rk_`）を使う。本番は `rk_live_`、テストモードは `rk_test_`。キーのモードと異なるモードのイベントは取り込まない
 - `STRIPE_WEBHOOK_SECRET`: Webhook エンドポイントの署名シークレット（`whsec_`）。署名が一致しないリクエストは 400
 
