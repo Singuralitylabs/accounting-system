@@ -72,7 +72,12 @@ export const handleStripeWebhook = async (
     // Must be the raw body: re-serialized JSON no longer matches the signature.
     event = webhook.constructEvent(rawBody, signature, webhook.webhookSecret);
   } catch (error) {
-    webhook.logError("Stripe Webhook の署名検証に失敗しました:", error);
+    // Message only: the SDK error carries the raw body and header, which may hold customer PII and
+    // come from an unauthenticated caller.
+    webhook.logError(
+      "Stripe Webhook の署名検証に失敗しました:",
+      errorMessage(error),
+    );
     return { status: 400, body: { error: "invalid-signature" } };
   }
 

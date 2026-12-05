@@ -112,6 +112,19 @@ describe("handleStripeWebhook", () => {
     expect(deps.recordEvent).not.toHaveBeenCalled();
   });
 
+  it("署名検証の失敗ログに本文と署名ヘッダーを含めない", async () => {
+    const body = payload({
+      data: {
+        object: { id: "cs_1", customer_details: { email: "a@example.com" } },
+      },
+    });
+    const signature = sign(body, "whsec_other");
+    await handleStripeWebhook(body, signature, webhook);
+    const logged = JSON.stringify(vi.mocked(webhook.logError).mock.calls);
+    expect(logged).not.toContain("a@example.com");
+    expect(logged).not.toContain(signature);
+  });
+
   it("署名後に本文が改ざんされたら 400", async () => {
     const body = payload();
     const res = await handleStripeWebhook(
