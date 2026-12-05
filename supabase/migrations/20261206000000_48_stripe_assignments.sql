@@ -53,6 +53,33 @@ CREATE TRIGGER update_stripe_payment_assignments_updated_at
     BEFORE UPDATE ON stripe_payment_assignments
     FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
 
+-- A row with a matter books under the matter's team; keep the stored team equal to it when the
+-- matter's team changes, so the routing stays on the current team even after the matter is
+-- deleted (matter_id -> NULL). SECURITY DEFINER: the matter owner editing the team cannot write
+-- these tables under RLS.
+CREATE OR REPLACE FUNCTION public.sync_stripe_routing_team()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  UPDATE public.stripe_item_mappings SET team = NEW.team
+    WHERE matter_id = NEW.id AND team IS DISTINCT FROM NEW.team;
+  UPDATE public.stripe_payment_assignments SET team = NEW.team
+    WHERE matter_id = NEW.id AND team IS DISTINCT FROM NEW.team;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.sync_stripe_routing_team() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER sync_stripe_routing_team
+    AFTER UPDATE OF team ON matters
+    FOR EACH ROW
+    WHEN (OLD.team IS DISTINCT FROM NEW.team AND NEW.team IS NOT NULL AND btrim(NEW.team) <> '')
+    EXECUTE FUNCTION public.sync_stripe_routing_team();
+
 -- RLS: teamleaders read (the statement resolves teams with these rows; no customer data here);
 -- only accounting / admin write.
 ALTER TABLE stripe_item_mappings ENABLE ROW LEVEL SECURITY;

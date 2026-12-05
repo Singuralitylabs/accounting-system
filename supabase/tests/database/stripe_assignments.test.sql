@@ -2,7 +2,7 @@
 -- stripe_payment_assignments RLS, get_stripe_pl_payments and the Stripe closing line types.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(26);
+SELECT plan(27);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -104,10 +104,15 @@ SELECT ok(
   NOT has_function_privilege('anon', 'public.get_stripe_pl_payments(timestamptz, timestamptz)', 'EXECUTE'),
   'anon は get_stripe_pl_payments を実行できない');
 
--- Deleting the matter keeps the team routing.
+-- Changing the matter's team moves the routing with it (the owner cannot write the mappings
+-- directly); deleting the matter then keeps that team.
+UPDATE public.matters SET team = 'Cチーム' WHERE title = 'A案件';
+SELECT is(
+  (SELECT team FROM public.stripe_item_mappings WHERE price_id IS NULL), 'Cチーム',
+  '案件のチームを変えると、その案件を指定した振り分けのチームも変わる');
 DELETE FROM public.matters WHERE title = 'A案件';
 SELECT is(
-  (SELECT team FROM public.stripe_item_mappings WHERE price_id IS NULL), 'Aチーム',
+  (SELECT team FROM public.stripe_item_mappings WHERE price_id IS NULL), 'Cチーム',
   '案件を削除しても振り分け表のチームは残る（案件だけ外れる）');
 
 -- ===== closing lines accept Stripe line types =====
