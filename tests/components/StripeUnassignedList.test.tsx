@@ -5,6 +5,11 @@ import StripeUnassignedList from "@/app/components/stripePayments/StripeUnassign
 import { renderWithMantine } from "../testUtils/renderWithMantine";
 
 const mockRefresh = vi.fn();
+const mockInvalidateQueries = vi.fn();
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: mockRefresh }),
 }));
@@ -96,6 +101,9 @@ describe("StripeUnassignedList", () => {
       }),
     );
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["profitLoss"],
+    });
   });
 
   it("案件を選ぶとチームは案件のチームになる", async () => {

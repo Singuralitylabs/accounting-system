@@ -2,6 +2,7 @@
 
 import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Alert, Button, Modal, Select, Stack, Text } from "@mantine/core";
 import { optionsAtom } from "@/app/atoms/optionsAtom";
@@ -45,6 +46,7 @@ const StripeAssignmentModal = ({
   successMessage,
 }: Props) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { teamList } = useAtomValue(optionsAtom);
   const [team, setTeam] = useState<string | null>(initial?.team ?? null);
   const [matterId, setMatterId] = useState<string | null>(
@@ -112,6 +114,8 @@ const StripeAssignmentModal = ({
       }
       notifySuccess(successMessage);
       onClose();
+      // The P&L is cached by TanStack Query across client navigation; routing changes its totals.
+      queryClient.invalidateQueries({ queryKey: ["profitLoss"] });
       router.refresh();
     } catch {
       notifyError("保存に失敗しました。");

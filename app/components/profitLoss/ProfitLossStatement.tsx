@@ -53,6 +53,7 @@ import { notifyError, notifySuccess, toErrorMessage } from "@/app/utils/notify";
 import { confirmAction } from "@/app/utils/confirmAction";
 import { useDeleteProfitLossAdjustment } from "@/app/hooks/useProfitLossAdjustments";
 import { CLOSED_MONTH_LOCK_MESSAGE } from "@/app/utils/profitLossClosing";
+import { isStripeSourceType } from "@/app/utils/stripeAssignment";
 
 // Breakdown tabs. The by-category view is merged into the gross-profit "matter" row, so it has no tab.
 export type BreakdownTab = "matter" | "team";
@@ -342,7 +343,12 @@ const ProfitLossStatement = ({
 
   const pendingDiffs = report.closingDiffs?.pending ?? [];
   const changedKeys = new Set(pendingDiffs.map((diff) => diff.key));
-  const changedMatterIds = new Set(pendingDiffs.map((diff) => diff.matterId));
+  // Stripe lines are not part of the matter breakdown, so their diffs must not flag a matter.
+  const changedMatterIds = new Set(
+    pendingDiffs
+      .filter((diff) => !isStripeSourceType(diff.sourceType))
+      .map((diff) => diff.matterId),
+  );
 
   const matterProfitTable = (
     <MatterProfitTable

@@ -7,7 +7,7 @@ import ProfitLossStatement, {
   BreakdownTab,
   resolveBreakdownTab,
 } from "@/app/components/profitLoss/ProfitLossStatement";
-import { ExtraEntryLine, PLReportType } from "@/app/types/types";
+import { ClosingDiff, ExtraEntryLine, PLReportType } from "@/app/types/types";
 import { renderWithMantine } from "../testUtils/renderWithMantine";
 
 vi.mock("@/app/utils/supabase/profitLossReport", () => ({
@@ -158,6 +158,27 @@ const Controlled = ({
     />
   );
 };
+
+const pendingDiff = (override: Partial<ClosingDiff>): ClosingDiff => ({
+  key: "business:1",
+  sourceType: "business",
+  sourceId: 1,
+  kind: "changed",
+  amountChanged: true,
+  classificationChanged: false,
+  matterId: 12,
+  matterTitle: "案件X",
+  name: "取引先A",
+  item: null,
+  before: { actualAmount: 100000, team: "シンラボ", category: "受託案件" },
+  after: { actualAmount: 120000, team: "シンラボ", category: "受託案件" },
+  delta: 20000,
+  movedMonth: null,
+  movedMonthClosed: false,
+  removedReason: null,
+  dismissal: null,
+  ...override,
+});
 
 const plRow = (label: string) => {
   const table = screen.getAllByRole("table")[0];
@@ -325,6 +346,47 @@ describe("ProfitLossStatement のサマリーカードと損益計算書（Issue
     expect(
       screen.getByRole("link", { name: "Stripe 決済の未振り分け" }),
     ).toHaveAttribute("href", "/stripe-payments?tab=unassigned");
+  });
+
+  it("Stripe 決済の確定後の変更では、振り分け先の案件に変更の目印を付けない", () => {
+    const withDiffs = (diff: ClosingDiff): PLReportType => ({
+      ...report(true),
+      closingDiffs: { pending: [diff], dismissed: [] },
+    });
+    const label = "この案件は確定後に変更があります（未反映）";
+    const { unmount } = renderWithMantine(
+      <Controlled
+        withTeamBreakdown
+        value={withDiffs(
+          pendingDiff({
+            key: "stripe_sale:3",
+            sourceType: "stripe_sale",
+            sourceId: 3,
+            before: {
+              actualAmount: 5000,
+              team: "シンラボ",
+              category: "Stripe:#12",
+            },
+            after: {
+              actualAmount: 5000,
+              team: "シンラボ",
+              category: "Stripe:#11",
+            },
+            amountChanged: false,
+            classificationChanged: true,
+            delta: 0,
+          }),
+        )}
+      />,
+    );
+    expect(screen.queryAllByRole("img", { name: label })).toHaveLength(0);
+    unmount();
+    renderWithMantine(
+      <Controlled withTeamBreakdown value={withDiffs(pendingDiff({}))} />,
+    );
+    expect(screen.getAllByRole("img", { name: label }).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("独立した経理追加収支の表は表示しない", () => {

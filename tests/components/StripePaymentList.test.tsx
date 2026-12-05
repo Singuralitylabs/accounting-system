@@ -6,6 +6,11 @@ import type { StripePaymentListRow } from "@/app/utils/stripePayment";
 import { renderWithMantine } from "../testUtils/renderWithMantine";
 
 const mockPush = vi.fn();
+const mockInvalidateQueries = vi.fn();
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
   usePathname: () => "/stripe-payments",

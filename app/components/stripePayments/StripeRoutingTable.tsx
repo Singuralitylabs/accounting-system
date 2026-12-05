@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Group, Paper, Table, Text, Title } from "@mantine/core";
 import { formatCurrency, formatDateTimeToJp } from "@/app/utils/formatter";
@@ -30,6 +31,7 @@ const matterText = (
 // The mapping table and per-payment assignments, with edit / delete.
 const StripeRoutingTable = ({ routing }: Props) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState<StripeMappingListRow | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -48,6 +50,8 @@ const StripeRoutingTable = ({ routing }: Props) => {
         return;
       }
       notifySuccess(successMessage);
+      // The P&L is cached by TanStack Query across client navigation; routing changes its totals.
+      queryClient.invalidateQueries({ queryKey: ["profitLoss"] });
       router.refresh();
     } catch {
       notifyError("削除に失敗しました。");
