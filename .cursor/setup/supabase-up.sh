@@ -12,9 +12,11 @@ cd "$REPO_ROOT"
 SUPABASE_CLI_VERSION="3.5.0"
 SUPABASE_CLI_DEB_SHA256="19fbe60f2dbf341f605354c622cfc09730f20f827c2b165746328dd741c46697"
 
-# --- Install the Supabase CLI if missing (defensive; normally baked in) ---
-if ! command -v supabase >/dev/null 2>&1; then
-  echo "[supabase-up] Installing Supabase CLI ${SUPABASE_CLI_VERSION}..."
+# --- Install the Supabase CLI if missing or not the pinned version ---
+# A snapshot may have an older CLI baked in; a different version can reject config.toml.
+INSTALLED_CLI_VERSION="$(supabase --version 2>/dev/null | head -n1 || true)"
+if [[ "${INSTALLED_CLI_VERSION}" != "${SUPABASE_CLI_VERSION}" ]]; then
+  echo "[supabase-up] Installing Supabase CLI ${SUPABASE_CLI_VERSION} (found: ${INSTALLED_CLI_VERSION:-none})..."
   curl -fsSL "https://github.com/supabase/cli/releases/download/v${SUPABASE_CLI_VERSION}/supabase_${SUPABASE_CLI_VERSION}_linux_amd64.deb" \
     -o /tmp/supabase.deb
   echo "${SUPABASE_CLI_DEB_SHA256}  /tmp/supabase.deb" | sha256sum -c -

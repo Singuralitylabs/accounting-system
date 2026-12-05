@@ -15,7 +15,7 @@ yarn install
 
 CLI は `package.json` の devDependencies にバージョン固定済み（グローバルインストール不要）。直接叩くときは `yarn supabase <サブコマンド>` を使う（以降の `supabase ...` も同様に読み替える）。グローバルに別バージョンの CLI を入れている場合も、このリポジトリでは `yarn supabase` / `npx supabase` で固定版を使う（新しい CLI が `supabase/config.toml` を読めなくなることがあるため）。
 
-CLI 3 では、DB を対象にするコマンド（`db push` / `db pull` / `db dump` / `migration list` / `gen types` など）は **既定でローカル** を対象にする。リモートはリンク済みプロジェクトなら `--remote`、それ以外は `--remote=<project-ref または接続文字列>` で指定する（`--remote=` の `=` は省略しない）。CLI 2 の `--linked` / `--db-url` / `--project-id` / `--local` は非推奨（CLI 4 で削除予定）。特に `supabase db push` を `--remote` なしで実行してもローカルに適用されるだけで、本番には何も起きない。
+CLI 3 では、DB を対象にするコマンド（`db push` / `db pull` / `db dump` / `migration list` / `gen types` など）は **既定でローカル** を対象にする。リモートはリンク済みプロジェクトなら `--remote`、それ以外は `--remote=<project-ref または接続文字列>` で指定する（`--remote=` の `=` は省略しない）。これらのコマンドの CLI 2 のフラグ `--linked` / `--db-url` / `--project-id` / `--local` は非推奨（CLI 4 で削除予定。`supabase stop --project-id` は別物で引き続き使える）。特に `supabase db push` を `--remote` なしで実行してもローカルに適用されるだけで、本番には何も起きない。
 
 ただし `--remote=` に接続文字列を渡すとき（本番 DB を直接指定する場合など）は `yarn` 経由にしないこと。yarn v1 はコマンド行をそのまま表示するため、URL 中のパスワードがログに出る。`npx supabase ...` を使い、パスワードは URL に入れず `PGPASSWORD` で渡す（`docs/release.md` の「読み取り専用ロール」。Issue #195）。
 
@@ -96,7 +96,7 @@ CRON_SECRET=your-cron-secret
 
 次の名前は `.env.local` に書かない: `NEXT_PUBLIC_ENV`（未使用）、`SUPABASE_URL`（アプリは参照しない。keep-alive ジョブ内の環境変数名で、Secret 名は `KEEPALIVE_SUPABASE_URL_DEV` / `_PROD`）、`LOCAL_DB_URL`（未使用）、`VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL`（Vercel が本番ランタイムに注入。申告ページ URL の組み立て用）、`ANALYZE`（`ANALYZE=true yarn build` のときだけバンドル分析）。
 
-`config.toml` の `env(...)` は、Supabase CLI 3.5 では ①CLI を起動したシェルの環境変数、②プロジェクトルートの `.env.local`（`.env` より優先）、③`supabase/.env.local` の順で解決する（`supabase start` で確認済み）。通常はルートの `.env.local` に書いて `yarn supabase start` すればよい。シェルに変数が定義されていると、**空文字でも** ファイルの値は使われない（`export GOOGLE_CLIENT_ID=` のような空の定義が残っていないか注意）。どこにも値が無いと置換されず、認証コンテナのクライアント ID が文字列 `env(GOOGLE_CLIENT_ID)` のままになる（警告は出ない）。起動後に次で確認する。
+`config.toml` の `env(...)` は、Supabase CLI 3.5 では ①CLI を起動したシェルの環境変数、②プロジェクトルートのファイル（`.env.development.local`、`.env.local`、`.env.development`、`.env` の順）、③`supabase/` ディレクトリの同じ 4 ファイルの順で解決する（ルートの `.env.local` が `.env` と `supabase/.env.local` より優先されることは `supabase start` で確認済み）。通常はルートの `.env.local` に書いて `yarn supabase start` すればよい。シェルに変数が定義されていると、**空文字でも** ファイルの値は使われない（`export GOOGLE_CLIENT_ID=` のような空の定義が残っていないか注意）。どこにも値が無いと置換されず、認証コンテナのクライアント ID が文字列 `env(GOOGLE_CLIENT_ID)` のままになる（警告は出ない）。起動後に次で確認する。
 
 ```bash
 docker exec supabase_auth_accounting-system printenv GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID
