@@ -30,28 +30,28 @@ jobs:
         include:
           - target: dev
             url_secret: KEEPALIVE_SUPABASE_URL_DEV
-            anon_key_secret: KEEPALIVE_SUPABASE_ANON_KEY_DEV
+            key_secret: KEEPALIVE_SUPABASE_PUBLISHABLE_KEY_DEV
           - target: prod
             url_secret: KEEPALIVE_SUPABASE_URL_PROD
-            anon_key_secret: KEEPALIVE_SUPABASE_ANON_KEY_PROD
+            key_secret: KEEPALIVE_SUPABASE_PUBLISHABLE_KEY_PROD
     env:
       TARGET: ${{ matrix.target }}
       URL_SECRET_NAME: ${{ matrix.url_secret }}
-      ANON_KEY_SECRET_NAME: ${{ matrix.anon_key_secret }}
+      KEY_SECRET_NAME: ${{ matrix.key_secret }}
       SUPABASE_URL: ${{ secrets[matrix.url_secret] }}
-      SUPABASE_ANON_KEY: ${{ secrets[matrix.anon_key_secret] }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets[matrix.key_secret] }}
     steps:
       - name: Query select_options via PostgREST
         shell: bash
         run: |
           set -euo pipefail
 
-          # Strip newlines/whitespace that creep in when pasting from the dashboard (a newline in the URL gives curl exit 3; in the anon key an invalid header).
+          # Strip newlines/whitespace that creep in when pasting from the dashboard (a newline in the URL gives curl exit 3; in the key an invalid header).
           SUPABASE_URL="${SUPABASE_URL//[$'\r\n\t ']/}"
-          SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY//[$'\r\n\t ']/}"
+          SUPABASE_PUBLISHABLE_KEY="${SUPABASE_PUBLISHABLE_KEY//[$'\r\n\t ']/}"
 
-          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_ANON_KEY}" ]; then
-            echo "::error::GitHub Secrets ${URL_SECRET_NAME} / ${ANON_KEY_SECRET_NAME} が未設定です（docs/setup.md 参照）"
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY}" ]; then
+            echo "::error::GitHub Secrets ${URL_SECRET_NAME} / ${KEY_SECRET_NAME} が未設定です（docs/setup.md 参照）"
             exit 1
           fi
 
@@ -67,13 +67,13 @@ jobs:
 
           endpoint="https://${host}/rest/v1/select_options?select=id&limit=1"
 
+          # Publishable keys are not JWTs: the apikey header alone is enough (a Bearer value is accepted only when identical to apikey), so Authorization is omitted.
           # When no response is obtained (e.g. DNS failure while paused) curl exits non-zero; keep the exit code and fail. --retry-all-errors retries transient resolution/connection failures (worst case about 100 s, within timeout-minutes).
           rc=0
           status="$(curl --silent --show-error \
                 --output /dev/null --write-out '%{http_code}' \
                 --max-time 30 --retry 2 --retry-delay 5 --retry-all-errors \
-                --header "apikey: ${SUPABASE_ANON_KEY}" \
-                --header "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+                --header "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
                 "${endpoint}")" || rc=$?
 
           if [ "${rc}" -ne 0 ]; then
@@ -92,7 +92,7 @@ jobs:
               echo "[${TARGET}] OK: HTTP ${status}"
               ;;
             *)
-              echo "::error::[${TARGET}] 想定外のレスポンス: HTTP ${status}（URL / anon key / RLS 設定を確認してください）"
+              echo "::error::[${TARGET}] 想定外のレスポンス: HTTP ${status}（URL / publishable key / RLS 設定を確認してください）"
               exit 1
               ;;
           esac
