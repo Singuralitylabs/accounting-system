@@ -117,6 +117,9 @@ describe("ROUTE_PERMISSIONS による各保護ルートの認可", () => {
     ["/recurring-costs", "public", true, false],
     ["/extra-entries", "accounting", false, true],
     ["/extra-entries", "public", true, false],
+    ["/stripe-payments", "accounting", false, true],
+    ["/stripe-payments", "admin", false, true],
+    ["/stripe-payments", "public", true, false],
     ["/dashboard", "admin", false, true],
     ["/dashboard", "accounting", true, false],
   ])(
@@ -191,6 +194,7 @@ describe("visibleNavItems", () => {
       "/matters",
       "/profit-loss",
       "/budget-declarations",
+      "/stripe-payments",
       "/dashboard",
     ]);
   });
@@ -212,6 +216,7 @@ describe("visibleNavItems", () => {
       "/matters",
       "/profit-loss",
       "/budget-declarations",
+      "/stripe-payments",
     ]);
   });
 
@@ -220,6 +225,7 @@ describe("visibleNavItems", () => {
       "/matters",
       "/profit-loss",
       "/budget-declarations",
+      "/stripe-payments",
       "/dashboard",
     ]);
   });
@@ -231,11 +237,12 @@ describe("visibleNavItems", () => {
     ]);
   });
 
-  it("accounting には案件カード・損益計算書・事前収支申告を表示する", () => {
+  it("accounting には案件カード・損益計算書・事前収支申告・Stripe 決済を表示する", () => {
     expect(hrefsFor("accounting")).toEqual([
       "/matters",
       "/profit-loss",
       "/budget-declarations",
+      "/stripe-payments",
     ]);
   });
 
@@ -246,7 +253,7 @@ describe("visibleNavItems", () => {
 
   it("すべてのナビ項目にハブ用の説明文がある", () => {
     const items = visibleNavItems("admin", false);
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     for (const item of items) {
       expect(item.description.length).toBeGreaterThan(0);
     }

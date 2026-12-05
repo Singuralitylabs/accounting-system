@@ -1,0 +1,130 @@
+// Pure helpers for the Stripe payment list (/stripe-payments). Amounts are JPY integers.
+
+import type { Database } from "../lib/database.types";
+import { addMonths, currentJstMonth, isMonthKey } from "./formatter";
+
+type Tables = Database["public"]["Tables"];
+
+export type StripePaymentListRow = Tables["stripe_payments"]["Row"] & {
+  stripe_payment_items: Tables["stripe_payment_items"]["Row"][];
+  stripe_refunds: Tables["stripe_refunds"]["Row"][];
+  stripe_disputes: Tables["stripe_disputes"]["Row"][];
+};
+
+export type StripePaymentKindFilter = "all" | "one_time" | "subscription";
+
+export type StripePaymentFilters = {
+  itemName: string;
+  kind: StripePaymentKindFilter;
+  refundedOnly: boolean;
+};
+
+export const DEFAULT_STRIPE_PAYMENT_FILTERS: StripePaymentFilters = {
+  itemName: "",
+  kind: "all",
+  refundedOnly: false,
+};
+
+export const STRIPE_PAYMENT_KIND_LABELS: Record<string, string> = {
+  one_time: "単発",
+  subscription: "サブスク",
+};
+
+export const NO_ITEM_NAME_LABEL = "（項目名なし）";
+
+export const resolveStripePaymentMonth = (
+  monthParam: string | null | undefined,
+  now: Date = new Date(),
+): string =>
+  monthParam && isMonthKey(monthParam) ? monthParam : currentJstMonth(now);
+
+// [start, end) of a JST month as ISO timestamps, for filtering timestamptz columns.
+export const jstMonthRange = (month: string) => ({
+  start: new Date(`${month}-01T00:00:00+09:00`).toISOString(),
+  endExclusive: new Date(
+    `${addMonths(month, 1)}-01T00:00:00+09:00`,
+  ).toISOString(),
+});
+
+// Failed / canceled refunds return no money, so they do not count.
+const COUNTED_REFUND_STATUSES = new Set([
+  "succeeded",
+  "pending",
+  "requires_action",
+]);
+
+export const refundedAmount = (payment: StripePaymentListRow): number =>
+  payment.stripe_refunds
+    .filter((refund) => COUNTED_REFUND_STATUSES.has(refund.status))
+    .reduce((sum, refund) => sum + refund.amount, 0);
+
+// Net = amount - fee - refunds. An unknown fee (NULL) counts as 0 here; the list shows it as "-".
+export const netAmount = (payment: StripePaymentListRow): number =>
+  payment.amount - (payment.fee ?? 0) - refundedAmount(payment);
+
+export const itemNames = (payment: StripePaymentListRow): string[] => {
+  const names = [...payment.stripe_payment_items]
+    .sort((a, b) => a.line_no - b.line_no)
+    .map((item) => item.name.trim())
+    .filter((name) => name.length > 0);
+  return names.length > 0 ? names : [NO_ITEM_NAME_LABEL];
+};
+
+export const filterStripePayments = (
+  payments: StripePaymentListRow[],
+  filters: StripePaymentFilters,
+): StripePaymentListRow[] => {
+  const keyword = filters.itemName.trim().toLowerCase();
+  return payments.filter((payment) => {
+    if (filters.kind !== "all" && payment.kind !== filters.kind) return false;
+    if (filters.refundedOnly && refundedAmount(payment) === 0) return false;
+    if (
+      keyword &&
+      !itemNames(payment).some((name) => name.toLowerCase().includes(keyword))
+    ) {
+      return false;
+    }
+    return true;
+  });
+};
+
+export type StripePaymentSummary = {
+  count: number;
+  amount: number;
+  fee: number;
+  refunded: number;
+  net: number;
+  // Payments whose fee is not known yet: the fee / net totals are then provisional.
+  unknownFeeCount: number;
+};
+
+export const summarizeStripePayments = (
+  payments: StripePaymentListRow[],
+): StripePaymentSummary =>
+  payments.reduce<StripePaymentSummary>(
+    (acc, payment) => ({
+      count: acc.count + 1,
+      amount: acc.amount + payment.amount,
+      fee: acc.fee + (payment.fee ?? 0),
+      refunded: acc.refunded + refundedAmount(payment),
+      net: acc.net + netAmount(payment),
+      unknownFeeCount: acc.unknownFeeCount + (payment.fee === null ? 1 : 0),
+    }),
+    { count: 0, amount: 0, fee: 0, refunded: 0, net: 0, unknownFeeCount: 0 },
+  );
+
+// Link to the payment in the Stripe dashboard (test mode lives under /test).
+export const stripeDashboardUrl = (
+  payment: StripePaymentListRow,
+): string | null => {
+  const base = payment.livemode
+    ? "https://dashboard.stripe.com"
+    : "https://dashboard.stripe.com/test";
+  if (payment.payment_intent_id) {
+    return `${base}/payments/${payment.payment_intent_id}`;
+  }
+  if (payment.source_type === "invoice") {
+    return `${base}/invoices/${payment.source_id}`;
+  }
+  return null;
+};

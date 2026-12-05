@@ -13,6 +13,7 @@ https://accounting.future-tech-association.org
 - **経理処理**: 全案件一覧、取引先の確認・コストの支払い完了チェック、完了処理、申請後に更新された案件のハイライト
 - **通知**: Slack で案件担当者へ通知（通知すると案件は下書きに戻る）。定型文は経理・管理者が画面から編集できる
 - **チーム**: チームリーダーによるチーム案件・収支の確認
+- **Stripe 決済**: Stripe の決済（単発・サブスク）・返金・手数料を自動で取り込み、経理担当者・管理者が一覧で確認
 - **ユーザー管理**: 権限・Slack ID、選択肢マスタ（チーム・分類・品目）の編集
 
 画面ごとの詳細な仕様は [docs/specification.md](./docs/specification.md) を参照。
@@ -37,10 +38,11 @@ Next.js / TypeScript / Tailwind CSS + Mantine UI（グラフは `@mantine/charts
 
 ### 環境変数
 
-Supabase・Google 認証・Slack 通知に加え、事前収支申告の未申告リマインド（Vercel Cron）用に以下が必要。一覧・設定手順は [docs/setup.md](./docs/setup.md) を参照。
+Supabase・Google 認証・Slack 通知に加え、事前収支申告の未申告リマインド（Vercel Cron）と Stripe 決済の取り込み用に以下が必要。一覧・設定手順は [docs/setup.md](./docs/setup.md) を参照。
 
 - `CRON_SECRET`: Vercel Cron からのリクエストを認証するシークレット
-- `SUPABASE_SECRET_KEY`: RLS を完全にバイパスできるキー。本アプリでは cron ルートの読み取りにのみ使うが、キー自体の権限は絞られていないため厳重に管理すること
+- `SUPABASE_SECRET_KEY`: RLS を完全にバイパスできるキー。本アプリでは cron ルートの読み取りと Stripe 決済の取り込みにのみ使うが、キー自体の権限は絞られていないため厳重に管理すること
+- `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`: Stripe 決済の取り込み用（読み取り専用の制限付きキーと Webhook の署名シークレット）
 
 ## お問い合わせ
 

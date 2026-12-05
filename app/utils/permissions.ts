@@ -50,6 +50,8 @@ export const ROUTE_PERMISSIONS: Record<string, Role[]> = {
   "/profit-loss": ["teamleader", "accounting", "admin"],
   "/recurring-costs": ["accounting", "admin"],
   "/extra-entries": ["accounting", "admin"],
+  // Matches stripe_* RLS (read: accounting / admin).
+  "/stripe-payments": ["accounting", "admin"],
   "/dashboard": ["admin"],
 };
 
@@ -144,6 +146,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/budget-declarations",
     label: "事前収支申告",
     description: "翌月のチーム収支の見込みを申告・確認します",
+  },
+  {
+    href: "/stripe-payments",
+    label: "Stripe 決済",
+    description:
+      "Stripe で受けた決済（単発・サブスク）と返金・手数料を確認します",
   },
   {
     href: "/dashboard",

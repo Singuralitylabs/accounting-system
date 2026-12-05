@@ -37,9 +37,11 @@ export const createServerSupabase = () => {
 };
 
 /**
- * Server-only service-role client for the cron route (`app/api/cron/budget-declaration-reminder/route.ts`)
- * only: cron has no session cookie, so the publishable key + RLS cannot read. Bypasses RLS, so use for
- * read-only purposes and never expose the key. Use createServerSupabase everywhere else.
+ * Server-only service-role client for routes without a session cookie, where the publishable key +
+ * RLS cannot read: the cron route (`app/api/cron/budget-declaration-reminder/route.ts`, read-only) and the Stripe
+ * webhook / backfill (`app/api/stripe/webhook/route.ts`, `scripts/stripe-backfill.ts`; the only
+ * writers of stripe_* tables). Bypasses RLS, so never expose the key. Use createServerSupabase
+ * everywhere else.
  */
 export const createServiceRoleSupabase = () =>
   createClient<Database>(

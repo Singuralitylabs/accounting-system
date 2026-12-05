@@ -316,6 +316,8 @@ describe("isPublicSkipPath / isAuthRoute", () => {
     expect(isPublicSkipPath("/logo.png")).toBe(true);
     expect(isPublicSkipPath("/_next/static/chunk.js")).toBe(true);
     expect(isPublicSkipPath("/api/health")).toBe(true);
+    // Stripe webhook authenticates by signature, not by session (app/api/stripe/webhook/route.ts).
+    expect(isPublicSkipPath("/api/stripe/webhook")).toBe(true);
     expect(isPublicSkipPath("/auth/callback")).toBe(true);
   });
 
@@ -392,6 +394,11 @@ describe("classifyPath（public / protected / restricted）", () => {
     expect(classifyPath("/extra-entries")).toEqual({
       kind: "restricted",
       route: "/extra-entries",
+      allowed: ["accounting", "admin"],
+    });
+    expect(classifyPath("/stripe-payments")).toEqual({
+      kind: "restricted",
+      route: "/stripe-payments",
       allowed: ["accounting", "admin"],
     });
     expect(classifyPath("/dashboard")).toEqual({
