@@ -6,10 +6,20 @@ import type { StripePaymentListRow } from "@/app/utils/stripePayment";
 import { renderWithMantine } from "../testUtils/renderWithMantine";
 
 const mockPush = vi.fn();
+const mockInvalidateQueries = vi.fn();
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+}));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
   usePathname: () => "/stripe-payments",
 }));
+vi.mock("@/app/utils/supabase/stripeAssignments", () => ({
+  saveStripePaymentAssignment: vi.fn(),
+}));
+
+const routing = { mappings: [], assignments: [], matters: [] };
 
 const item = (paymentId: number, name: string, amount: number) => ({
   id: paymentId,
@@ -84,7 +94,11 @@ describe("StripePaymentList", () => {
 
   it("決済の一覧と月の合計を表示する", () => {
     renderWithMantine(
-      <StripePaymentList month="2026-12" payments={payments} />,
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
     );
     expect(rows()).toHaveLength(2);
     expect(screen.getByText("プログラミング体験会支援")).toBeInTheDocument();
@@ -97,7 +111,11 @@ describe("StripePaymentList", () => {
 
   it("項目名で絞り込むと合計も絞り込み結果になる", () => {
     renderWithMantine(
-      <StripePaymentList month="2026-12" payments={payments} />,
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
     );
     fireEvent.change(screen.getByLabelText("項目名"), {
       target: { value: "月額" },
@@ -108,13 +126,19 @@ describe("StripePaymentList", () => {
   });
 
   it("決済が無い月はその旨を表示する", () => {
-    renderWithMantine(<StripePaymentList month="2026-11" payments={[]} />);
+    renderWithMantine(
+      <StripePaymentList month="2026-11" payments={[]} routing={routing} />,
+    );
     expect(screen.getByText("この月の決済はありません。")).toBeInTheDocument();
   });
 
   it("Stripe ダッシュボードへのリンクを新しいタブで開く", () => {
     renderWithMantine(
-      <StripePaymentList month="2026-12" payments={payments} />,
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
     );
     const links = screen.getAllByRole("link", { name: "開く" });
     expect(links[0]).toHaveAttribute(

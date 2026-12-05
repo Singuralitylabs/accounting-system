@@ -13,6 +13,7 @@ import {
   ProfitLossClosingLineType,
   ProfitLossClosingType,
   RecurringCostType,
+  StripeLineSourceType,
 } from "../types/types";
 import { diffClosingLines } from "./profitLossDiff";
 import { formatMonthLabel } from "./formatter";
@@ -27,6 +28,12 @@ import {
   computeUndated,
   needsMonthlyAdjustmentDetails,
 } from "./profitLossLogic";
+import {
+  STRIPE_FEE_ITEM,
+  STRIPE_LINE_CATEGORY,
+  isStripeSourceType,
+  summarizeStripeUnassigned,
+} from "./stripeAssignment";
 
 const toMonthKey = (value: string): string => value.slice(0, 7);
 
@@ -107,6 +114,18 @@ export const monthLinesToClosingRows = (
       entry_date: entry.entryDate,
       billing_amount: entry.billingAmount,
       expense_amount: entry.expenseAmount,
+    })),
+    ...lines.stripe.map((line) => ({
+      ...empty,
+      source_type: line.sourceType,
+      source_id: line.paymentId,
+      matter_id: line.matterId,
+      matter_title: line.matterId !== null ? (line.matterTitle ?? "") : null,
+      name: line.name,
+      category: STRIPE_LINE_CATEGORY,
+      item: line.sourceType === "stripe_fee" ? STRIPE_FEE_ITEM : null,
+      team: line.team,
+      actual_amount: line.amount,
     })),
   ];
 };
@@ -195,6 +214,17 @@ export const closingRowsToMonthLines = (
           row.billing_amount === null ? null : Number(row.billing_amount),
         expenseAmount:
           row.expense_amount === null ? null : Number(row.expense_amount),
+      })),
+    stripe: sorted
+      .filter((row) => isStripeSourceType(row.source_type))
+      .map((row) => ({
+        sourceType: row.source_type as StripeLineSourceType,
+        paymentId: row.source_id,
+        name: row.name,
+        team: row.team ?? "",
+        matterId: row.matter_id,
+        matterTitle: row.matter_id !== null ? row.matter_title : null,
+        amount: amount(row.actual_amount),
       })),
   };
 };
@@ -423,6 +453,19 @@ export const buildMonthReport = (
           input.closing?.lines,
         )
       : undefined,
+    // Live routing even for closed months, minus what the closing snapshot still counts.
+    stripeUnassigned:
+      monthlyDetails && input.stripe
+        ? summarizeStripeUnassigned(
+            input.month,
+            input.stripe,
+            new Set(
+              (input.closing?.lines ?? []).map(
+                (line) => `${line.source_type}:${line.source_id}`,
+              ),
+            ),
+          )
+        : undefined,
     closing: input.closing ? toClosingInfo(input.closing.header) : null,
     // Only for roles that can act on diffs (includeAdjustmentDetails = accounting / admin).
     closingDiffs:

@@ -83,4 +83,5 @@ supabase start | stop | reset   # local Supabase (reset re-applies supabase/migr
 - `app/utils/supabase/editMatterInfo.ts` — matter CRUD core; `profiles.ts` / `matters.ts` / `costs.ts` / `businesses.ts` / `selectOptions.ts` — per-domain DB helpers
 - `app/actions/slack/` — Slack notification Server Actions
 - `app/api/stripe/webhook/route.ts` + `app/utils/stripe/` — Stripe payment ingestion (signature-verified webhook; objects re-fetched by id, upserts keyed by Stripe ids so redelivery is safe). Writes use the service role, so `stripePaymentRepository.ts` must never become a Server Action. Backfill: `scripts/stripe-backfill.ts`
+- `app/utils/stripeAssignment.ts` — Stripe payment → team / matter resolution (payment assignment → price mapping → product mapping) and the P&L lines it produces (sale / refund / fee per payment; fee = admin cost). Teamleaders read payments only via `get_stripe_pl_payments` (no customer data)
 - Docs (Japanese): `docs/setup.md` / `specification.md` / `database.md` / `testing.md`

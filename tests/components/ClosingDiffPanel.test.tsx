@@ -65,6 +65,7 @@ const report = (diffs: PLReportType["closingDiffs"]): PLReportType => ({
   recurringCostTotal: 100000,
   recurringCostByItem: [],
   extraExpense: { total: 0, entries: [] },
+  stripe: { sales: 0, refunds: 0, revenue: 0, fee: 0, byTarget: [] },
   adminCostTotal: 100000,
   ordinaryProfit: 20000,
   undated: { revenue: 0, matterCost: 0, adminCost: 0 },

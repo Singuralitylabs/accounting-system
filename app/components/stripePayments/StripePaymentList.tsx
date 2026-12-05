@@ -3,6 +3,7 @@
 import {
   Anchor,
   Badge,
+  Button,
   Checkbox,
   Group,
   Paper,
@@ -28,11 +29,20 @@ import {
   type StripePaymentKindFilter,
   type StripePaymentListRow,
 } from "@/app/utils/stripePayment";
+import {
+  buildStripeMappingIndex,
+  resolveStripePayment,
+} from "@/app/utils/stripeAssignment";
+import type { StripeRoutingData } from "@/app/utils/supabase/stripeAssignmentData";
+import { saveStripePaymentAssignment } from "@/app/utils/supabase/stripeAssignments";
+import { teamLabel } from "@/app/utils/constants";
 import { CustomMonthPicker } from "../CustomMonthPicker";
+import StripeAssignmentModal from "./StripeAssignmentModal";
 
 type Props = {
   month: string; // "YYYY-MM" (JST)
   payments: StripePaymentListRow[];
+  routing: StripeRoutingData;
 };
 
 const KIND_OPTIONS: { value: StripePaymentKindFilter; label: string }[] = [
@@ -72,11 +82,16 @@ const SummaryTile = ({
 
 // Read-only list. The month lives in the URL (?month=) so the Server Component refetches it; the
 // other filters are client-side over the month's rows.
-const StripePaymentList = ({ month, payments }: Props) => {
+const StripePaymentList = ({ month, payments, routing }: Props) => {
   const router = useRouter();
   const pathname = usePathname();
   const [filters, setFilters] = useState<StripePaymentFilters>(
     DEFAULT_STRIPE_PAYMENT_FILTERS,
+  );
+  const [assigning, setAssigning] = useState<StripePaymentListRow | null>(null);
+  const mappingIndex = useMemo(
+    () => buildStripeMappingIndex(routing.mappings, routing.assignments),
+    [routing],
   );
 
   const filtered = useMemo(
@@ -167,7 +182,7 @@ const StripePaymentList = ({ month, payments }: Props) => {
             : "条件に合う決済はありません。"}
         </Text>
       ) : (
-        <Table.ScrollContainer minWidth={1100}>
+        <Table.ScrollContainer minWidth={1300}>
           <Table
             verticalSpacing="sm"
             striped
@@ -185,6 +200,7 @@ const StripePaymentList = ({ month, payments }: Props) => {
                 <Table.Th className="text-right">返金額</Table.Th>
                 <Table.Th className="text-right">差引額</Table.Th>
                 <Table.Th>状態</Table.Th>
+                <Table.Th>振り分け先</Table.Th>
                 <Table.Th>Stripe</Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -192,6 +208,10 @@ const StripePaymentList = ({ month, payments }: Props) => {
               {filtered.map((payment) => {
                 const refunded = refundedAmount(payment);
                 const url = stripeDashboardUrl(payment);
+                const resolution = resolveStripePayment(
+                  { id: payment.id, items: payment.stripe_payment_items },
+                  mappingIndex,
+                );
                 return (
                   <Table.Tr key={payment.id}>
                     <Table.Td>{formatDateTimeToJp(payment.paid_at)}</Table.Td>
@@ -246,6 +266,34 @@ const StripePaymentList = ({ month, payments }: Props) => {
                         )}
                       </Group>
                     </Table.Td>
+                    <Table.Td className="whitespace-normal">
+                      <Group gap={4} wrap="nowrap">
+                        {resolution.status === "assigned" ? (
+                          <Text size="sm">
+                            {teamLabel(resolution.target.team)}
+                            {resolution.target.matterId !== null &&
+                              ` / ${resolution.target.matterTitle ?? `案件 #${resolution.target.matterId}`}`}
+                            {resolution.via === "payment" && (
+                              <Text span size="xs" c="dimmed">
+                                {" "}
+                                （個別）
+                              </Text>
+                            )}
+                          </Text>
+                        ) : (
+                          <Badge color="yellow" variant="light">
+                            未振り分け
+                          </Badge>
+                        )}
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          onClick={() => setAssigning(payment)}
+                        >
+                          個別に割り当て
+                        </Button>
+                      </Group>
+                    </Table.Td>
                     <Table.Td>
                       {url ? (
                         <Anchor
@@ -266,6 +314,26 @@ const StripePaymentList = ({ month, payments }: Props) => {
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
+      )}
+
+      {assigning && (
+        <StripeAssignmentModal
+          key={assigning.id}
+          opened
+          onClose={() => setAssigning(null)}
+          title="決済を個別に割り当て"
+          description={`${formatDateTimeToJp(assigning.paid_at)} の決済（${formatCurrency(assigning.amount)}）の振り分け先を選んでください。振り分け表より優先し、この決済だけに適用されます。解除は「振り分け表」タブから行えます。`}
+          initial={mappingIndex.byPayment.get(assigning.id)}
+          matters={routing.matters}
+          successMessage="決済を割り当てました。"
+          onSave={(value) =>
+            saveStripePaymentAssignment({
+              paymentId: assigning.id,
+              team: value.team,
+              matterId: value.matterId,
+            })
+          }
+        />
       )}
     </div>
   );

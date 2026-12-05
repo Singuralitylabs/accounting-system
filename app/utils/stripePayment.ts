@@ -2,6 +2,7 @@
 
 import type { Database } from "../lib/database.types";
 import { addMonths, currentJstMonth, isMonthKey } from "./formatter";
+import { COUNTED_REFUND_STATUSES } from "./stripeAssignment";
 
 type Tables = Database["public"]["Tables"];
 
@@ -32,6 +33,22 @@ export const STRIPE_PAYMENT_KIND_LABELS: Record<string, string> = {
 
 export const NO_ITEM_NAME_LABEL = "（項目名なし）";
 
+export type StripePaymentTab = "list" | "unassigned" | "assignments";
+
+export const STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] =
+  [
+    { value: "list", label: "決済一覧" },
+    { value: "unassigned", label: "未振り分け" },
+    { value: "assignments", label: "振り分け表" },
+  ];
+
+export const resolveStripePaymentTab = (
+  tabParam: string | null | undefined,
+): StripePaymentTab =>
+  STRIPE_PAYMENT_TABS.some((tab) => tab.value === tabParam)
+    ? (tabParam as StripePaymentTab)
+    : "list";
+
 export const resolveStripePaymentMonth = (
   monthParam: string | null | undefined,
   now: Date = new Date(),
@@ -45,13 +62,6 @@ export const jstMonthRange = (month: string) => ({
     `${addMonths(month, 1)}-01T00:00:00+09:00`,
   ).toISOString(),
 });
-
-// Failed / canceled refunds return no money, so they do not count.
-const COUNTED_REFUND_STATUSES = new Set([
-  "succeeded",
-  "pending",
-  "requires_action",
-]);
 
 export const refundedAmount = (payment: StripePaymentListRow): number =>
   payment.stripe_refunds
