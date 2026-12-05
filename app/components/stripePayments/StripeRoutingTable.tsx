@@ -17,6 +17,7 @@ import {
   saveStripeItemMapping,
   type StripeAssignmentWriteResult,
 } from "@/app/utils/supabase/stripeAssignments";
+import { stripeRowTeam } from "@/app/utils/stripeAssignment";
 import StripeAssignmentModal from "./StripeAssignmentModal";
 
 type Props = {
@@ -109,7 +110,7 @@ const StripeRoutingTable = ({ routing }: Props) => {
                   <Table.Td className="font-mono text-xs">
                     {mapping.price_id ?? "すべての価格"}
                   </Table.Td>
-                  <Table.Td>{mapping.team}</Table.Td>
+                  <Table.Td>{stripeRowTeam(mapping)}</Table.Td>
                   <Table.Td>
                     {matterText(mapping.matter_id, mapping.matters?.title)}
                   </Table.Td>
@@ -183,7 +184,7 @@ const StripeRoutingTable = ({ routing }: Props) => {
                       ? formatCurrency(assignment.stripe_payments.amount)
                       : "-"}
                   </Table.Td>
-                  <Table.Td>{assignment.team}</Table.Td>
+                  <Table.Td>{stripeRowTeam(assignment)}</Table.Td>
                   <Table.Td>
                     {matterText(
                       assignment.matter_id,
@@ -227,7 +228,10 @@ const StripeRoutingTable = ({ routing }: Props) => {
           onClose={() => setEditing(null)}
           title="振り分け表を編集"
           description={`「${editing.item_name}」（${editing.product_id}${editing.price_id ? ` / ${editing.price_id}` : ""}）の振り分け先を変更します。`}
-          initial={{ team: editing.team, matterId: editing.matter_id }}
+          initial={{
+            team: stripeRowTeam(editing),
+            matterId: editing.matter_id,
+          }}
           matters={routing.matters}
           successMessage="振り分け表を更新しました。"
           onSave={(value) =>

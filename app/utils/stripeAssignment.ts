@@ -10,7 +10,7 @@ import type {
 
 type Tables = Database["public"]["Tables"];
 
-type EmbeddedMatter = { matters: { title: string } | null };
+type EmbeddedMatter = { matters: { title: string; team: string } | null };
 
 export type StripeItemMappingRow = Pick<
   Tables["stripe_item_mappings"]["Row"],
@@ -112,12 +112,21 @@ export type StripeMappingIndex = {
   byPayment: Map<number, StripeAssignmentTarget>;
 };
 
+// With a readable matter the matter's current team wins, so a later team change of the matter
+// moves its Stripe revenue too (the stored team only matched it when the row was saved).
+export const stripeRowTeam = (row: {
+  team: string;
+  matter_id: number | null;
+  matters: { team: string } | null;
+}): string =>
+  row.matter_id !== null && row.matters ? row.matters.team : row.team;
+
 const toTarget = (row: {
   team: string;
   matter_id: number | null;
-  matters: { title: string } | null;
+  matters: { title: string; team: string } | null;
 }): StripeAssignmentTarget => ({
-  team: row.team,
+  team: stripeRowTeam(row),
   matterId: row.matter_id,
   // A matter the viewer cannot read (or a dangling id) still routes by team.
   matterTitle: row.matter_id !== null ? (row.matters?.title ?? null) : null,

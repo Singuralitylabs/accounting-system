@@ -41,7 +41,7 @@ export const getStripeRoutingData = async (): Promise<Result<StripeRoutingData>>
       supabase
         .from("stripe_item_mappings")
         .select(
-          "id, product_id, price_id, item_name, team, matter_id, updated_at, matters(title)",
+          "id, product_id, price_id, item_name, team, matter_id, updated_at, matters(title, team)",
         )
         .gt("id", afterId)
         .order("id", { ascending: true })
@@ -52,7 +52,7 @@ export const getStripeRoutingData = async (): Promise<Result<StripeRoutingData>>
       supabase
         .from("stripe_payment_assignments")
         .select(
-          "id:payment_id, payment_id, team, matter_id, matters(title), stripe_payments(paid_at, amount, customer_name)",
+          "id:payment_id, payment_id, team, matter_id, matters(title, team), stripe_payments(paid_at, amount, customer_name)",
         )
         .gt("payment_id", afterId)
         .order("payment_id", { ascending: true })

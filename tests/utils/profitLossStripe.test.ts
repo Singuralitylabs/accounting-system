@@ -64,7 +64,7 @@ const stripeSource = (team = "シンラボ"): StripePLSource => ({
       price_id: null,
       team,
       matter_id: 5,
-      matters: { title: "体験会案件" },
+      matters: { title: "体験会案件", team },
     },
   ],
   assignments: [],
@@ -209,7 +209,7 @@ describe("Stripe 決済の確定後の変更検知", () => {
       mappings: source.mappings.map((mapping) => ({
         ...mapping,
         matter_id: 6,
-        matters: { title: "別の案件" },
+        matters: { title: "別の案件", team: "シンラボ" },
       })),
     };
     const result = diffClosingLines({

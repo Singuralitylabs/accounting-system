@@ -215,7 +215,7 @@ describe("profitLossClosings の Server Action（Issue #148 / #149）", () => {
               price_id: null,
               team: "広報",
               matter_id: 5,
-              matters: { title: "体験会案件" },
+              matters: { title: "体験会案件", team: "広報" },
             },
           ],
           assignments: [],

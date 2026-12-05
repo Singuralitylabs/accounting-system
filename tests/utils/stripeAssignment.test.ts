@@ -35,7 +35,7 @@ const assignment = (
   payment_id: paymentId,
   team,
   matter_id: matterId,
-  matters: matterId !== null ? { title: `案件${matterId}` } : null,
+  matters: matterId !== null ? { title: `案件${matterId}`, team } : null,
 });
 
 const item = (
@@ -75,7 +75,7 @@ describe("resolveStripePayment（振り分け先の解決）", () => {
         mapping({
           product_id: "prod_1",
           matter_id: 3,
-          matters: { title: "体験会案件" },
+          matters: { title: "体験会案件", team: "シンラボ" },
         }),
       ],
       [],
@@ -84,6 +84,31 @@ describe("resolveStripePayment（振り分け先の解決）", () => {
       status: "assigned",
       via: "mapping",
       target: { team: "シンラボ", matterId: 3, matterTitle: "体験会案件" },
+    });
+  });
+
+  it("案件を指定した振り分けは、保存後に案件のチームが変わると案件の現在のチームで計上する", () => {
+    const index = buildStripeMappingIndex(
+      [
+        mapping({
+          product_id: "prod_1",
+          team: "シンラボ",
+          matter_id: 3,
+          matters: { title: "体験会案件", team: "広報" },
+        }),
+      ],
+      [assignment(9, "シンラボ", null)],
+    );
+    expect(resolveStripePayment(payment(), index)).toMatchObject({
+      target: { team: "広報", matterId: 3 },
+    });
+    // A matter the viewer cannot read keeps the stored team.
+    const unreadable = buildStripeMappingIndex(
+      [mapping({ product_id: "prod_1", team: "シンラボ", matter_id: 3 })],
+      [],
+    );
+    expect(resolveStripePayment(payment(), unreadable)).toMatchObject({
+      target: { team: "シンラボ", matterId: 3, matterTitle: null },
     });
   });
 

@@ -140,7 +140,7 @@ export const fetchLiveSourceRows = async (
   const stripeMappingQuery = fetchAllPages((afterId, limit) =>
     supabase
       .from("stripe_item_mappings")
-      .select("id, product_id, price_id, team, matter_id, matters(title)")
+      .select("id, product_id, price_id, team, matter_id, matters(title, team)")
       .gt("id", afterId)
       .order("id", { ascending: true })
       .limit(limit),
@@ -148,7 +148,7 @@ export const fetchLiveSourceRows = async (
   const stripeAssignmentQuery = fetchAllPages((afterId, limit) =>
     supabase
       .from("stripe_payment_assignments")
-      .select("id:payment_id, payment_id, team, matter_id, matters(title)")
+      .select("id:payment_id, payment_id, team, matter_id, matters(title, team)")
       .gt("payment_id", afterId)
       .order("payment_id", { ascending: true })
       .limit(limit),

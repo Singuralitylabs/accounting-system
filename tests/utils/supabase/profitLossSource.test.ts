@@ -853,7 +853,7 @@ describe("fetchLiveSourceRows の Stripe 決済の取得", () => {
         price_id: null,
         team: "広報",
         matter_id: 5,
-        matters: { title: "体験会" },
+        matters: { title: "体験会", team: "広報" },
       },
     ],
     stripe_payment_assignments: [],
