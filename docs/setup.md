@@ -59,8 +59,8 @@ http://localhost:54321/auth/v1/callback
 # ローカル Supabase。URL とキーは「Supabase サービスの起動」後に表示された値へ置き換える
 # （初回はプレースホルダのままでよい。書き換えたら dev サーバを再起動）。
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-NEXT_PUBLIC_SUPABASE_ANON_KEY=replace-after-supabase-start
-SUPABASE_SERVICE_ROLE_KEY=replace-after-supabase-start
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=replace-after-supabase-start
+SUPABASE_SECRET_KEY=replace-after-supabase-start
 
 # ホスト版 Supabase の Reference ID（yarn db:types / .mcp.json 用）。config.toml の project_id ではない。
 PROJECT_ID=your-project-ref
@@ -80,17 +80,17 @@ CRON_SECRET=your-cron-secret
 
 `.env.local` に書くのは次の 8 つ（任意の `SLACK_CHANNEL_NAME` を除く）。
 
-| 変数                            | 参照箇所                                                                         | 取り扱い                                                                                                                                                                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | `app/utils/supabase/clients.ts`、`middleware.ts`                                 | ローカルは `http://127.0.0.1:54321`。ホスト版は `https://<project-ref>.supabase.co`                                                                                                                                                                      |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 同上                                                                             | 低権限のキー。公開リポジトリや共有ドキュメントに値を書かない                                                                                                                                                                                             |
-| `SUPABASE_SERVICE_ROLE_KEY`     | `createServiceRoleSupabase`（`app/utils/supabase/clients.ts`）                   | RLS をバイパスする。サーバ側のみ。本アプリでは `app/api/cron/budget-declaration-reminder/route.ts` の読み取りにだけ使うが、キー自体の権限はそれに限定されない                                                                                            |
-| `PROJECT_ID`                    | `package.json` の `db:types`、`.mcp.json`                                        | 公開可能な project ref。`config.toml` の `project_id` とは別物                                                                                                                                                                                           |
-| `GOOGLE_CLIENT_ID`              | `supabase/config.toml` の `env(GOOGLE_CLIENT_ID)`                                | ローカル Supabase 専用                                                                                                                                                                                                                                   |
-| `GOOGLE_CLIENT_SECRET`          | `supabase/config.toml` の `env(GOOGLE_CLIENT_SECRET)`                            | 秘匿。ローカル Supabase 専用                                                                                                                                                                                                                             |
-| `SLACK_WEBHOOK_URL`             | `app/actions/slack/index.ts`、`app/utils/slack/sendBudgetDeclarationReminder.ts` | 秘匿。投稿先チャンネルはこの Webhook で決まる。チャンネルを変えるときは Slack で新しい Webhook を作成し、本番の環境変数を差し替えて再デプロイする（画面からは変更できない）。表示用の `SLACK_CHANNEL_NAME` も合わせて更新する                            |
-| `SLACK_CHANNEL_NAME`            | `app/components/dynamic/DynamicAccounting.tsx`                                   | 表示専用・任意。「担当者に連絡」モーダルのタイトルに出す投稿先チャンネル名（例: `#経理連絡`）。実際の投稿先は `SLACK_WEBHOOK_URL` の Webhook で決まり、この値は影響しない。未設定なら表示しない。クライアントには露出しない（`NEXT_PUBLIC_` を付けない） |
-| `CRON_SECRET`                   | `app/api/cron/budget-declaration-reminder/route.ts`                              | 秘匿。第三者に知られると cron エンドポイントを叩ける                                                                                                                                                                                                     |
+| 変数                                   | 参照箇所                                                                         | 取り扱い                                                                                                                                                                                                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | `app/utils/supabase/clients.ts`、`middleware.ts`                                 | ローカルは `http://127.0.0.1:54321`。ホスト版は `https://<project-ref>.supabase.co`                                                                                                                                                                      |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 同上                                                                             | 低権限のキー。公開リポジトリや共有ドキュメントに値を書かない                                                                                                                                                                                             |
+| `SUPABASE_SECRET_KEY`                  | `createServiceRoleSupabase`（`app/utils/supabase/clients.ts`）                   | RLS をバイパスする。サーバ側のみ。本アプリでは `app/api/cron/budget-declaration-reminder/route.ts` の読み取りにだけ使うが、キー自体の権限はそれに限定されない                                                                                            |
+| `PROJECT_ID`                           | `package.json` の `db:types`、`.mcp.json`                                        | 公開可能な project ref。`config.toml` の `project_id` とは別物                                                                                                                                                                                           |
+| `GOOGLE_CLIENT_ID`                     | `supabase/config.toml` の `env(GOOGLE_CLIENT_ID)`                                | ローカル Supabase 専用                                                                                                                                                                                                                                   |
+| `GOOGLE_CLIENT_SECRET`                 | `supabase/config.toml` の `env(GOOGLE_CLIENT_SECRET)`                            | 秘匿。ローカル Supabase 専用                                                                                                                                                                                                                             |
+| `SLACK_WEBHOOK_URL`                    | `app/actions/slack/index.ts`、`app/utils/slack/sendBudgetDeclarationReminder.ts` | 秘匿。投稿先チャンネルはこの Webhook で決まる。チャンネルを変えるときは Slack で新しい Webhook を作成し、本番の環境変数を差し替えて再デプロイする（画面からは変更できない）。表示用の `SLACK_CHANNEL_NAME` も合わせて更新する                            |
+| `SLACK_CHANNEL_NAME`                   | `app/components/dynamic/DynamicAccounting.tsx`                                   | 表示専用・任意。「担当者に連絡」モーダルのタイトルに出す投稿先チャンネル名（例: `#経理連絡`）。実際の投稿先は `SLACK_WEBHOOK_URL` の Webhook で決まり、この値は影響しない。未設定なら表示しない。クライアントには露出しない（`NEXT_PUBLIC_` を付けない） |
+| `CRON_SECRET`                          | `app/api/cron/budget-declaration-reminder/route.ts`                              | 秘匿。第三者に知られると cron エンドポイントを叩ける                                                                                                                                                                                                     |
 
 次の名前は `.env.local` に書かない: `NEXT_PUBLIC_ENV`（未使用）、`SUPABASE_URL`（アプリは参照しない。keep-alive ジョブ内の環境変数名で、Secret 名は `KEEPALIVE_SUPABASE_URL_DEV` / `_PROD`）、`LOCAL_DB_URL`（未使用）、`VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL`（Vercel が本番ランタイムに注入。申告ページ URL の組み立て用）、`ANALYZE`（`ANALYZE=true yarn build` のときだけバンドル分析）。
 
@@ -108,7 +108,7 @@ docker exec supabase_auth_accounting-system printenv GOTRUE_EXTERNAL_GOOGLE_CLIE
 yarn supabase start
 ```
 
-起動後、`yarn supabase status` の Pretty 表示で `.env.local` の 3 つを書き換える: Project URL → `NEXT_PUBLIC_SUPABASE_URL`、Publishable → `NEXT_PUBLIC_SUPABASE_ANON_KEY`、Secret → `SUPABASE_SERVICE_ROLE_KEY`。`-o env` の JWT（`ANON_KEY` / `SERVICE_ROLE_KEY`）でも動く。変数名は変えない。ホスト版ダッシュボードの publishable / secret key、Legacy の JWT も同じ変数に入れられる。キーの値はドキュメントに書かない。
+起動後、`yarn supabase status` の Pretty 表示で `.env.local` の 3 つを書き換える: Project URL → `NEXT_PUBLIC_SUPABASE_URL`、Publishable → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`、Secret → `SUPABASE_SECRET_KEY`。`-o env` では `PUBLISHABLE_KEY` / `SECRET_KEY` に当たる。レガシーの JWT 形式キー（`ANON_KEY` / `SERVICE_ROLE_KEY`）は使わない（ホスト版では 2026 年末で廃止）。キーの値はドキュメントに書かない。
 
 ### 4. スキーマの適用
 
@@ -120,7 +120,7 @@ yarn supabase start
 yarn dev   # http://localhost:3000
 ```
 
-`NEXT_PUBLIC_*` は起動時に埋め込まれる。`NEXT_PUBLIC_SUPABASE_URL` / `_ANON_KEY` を変えたら dev サーバを止めて再起動する（しないと変更前の接続先、たとえば本番に繋がり続ける）。
+`NEXT_PUBLIC_*` は起動時に埋め込まれる。`NEXT_PUBLIC_SUPABASE_URL` / `_PUBLISHABLE_KEY` を変えたら dev サーバを止めて再起動する（しないと変更前の接続先、たとえば本番に繋がり続ける）。
 
 ### 開発用エンドポイント
 
@@ -143,10 +143,10 @@ supabase db dump --local --data-only -f data.sql   # データのみ
 
 `--local` を付けないとリンク済みリモートをダンプしようとし、未リンクだと `Cannot find project ref` で失敗する。
 
-**ホスト版への切り替え**: `.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` は **3 つセットで** 切り替える（一部だけだと、ブラウザ用クライアントと cron ルートが別プロジェクトを向く）。ホスト版を使う間はローカルの 3 行をコメントアウトし、戻すときは逆にする。`PROJECT_ID` は接続先と独立。切り替え後は dev サーバを再起動する。
+**ホスト版への切り替え**: `.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY` は **3 つセットで** 切り替える（一部だけだと、ブラウザ用クライアントと cron ルートが別プロジェクトを向く）。ホスト版を使う間はローカルの 3 行をコメントアウトし、戻すときは逆にする。`PROJECT_ID` は接続先と独立。切り替え後は dev サーバを再起動する。
 
 - Project URL は `https://<project-ref>.supabase.co`。画面では **Project Settings > Integrations > Data API** に出る。
-- キーは **Project Settings > API Keys**（`/settings/api-keys`）。既定タブは publishable / secret key、JWT 形式は **Legacy anon, service_role API keys** タブ。
+- キーは **Project Settings > API Keys**（`/settings/api-keys`）の **Publishable and secret API keys** タブ（`sb_publishable_...` / `sb_secret_...`）。**Legacy anon, service_role API keys** タブの JWT 形式キーは使わない。
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` はローカルの `config.toml` 専用で、ホスト版の Google ログインには効かない。
 
 **スキーマ適用とデータ投入**:
@@ -174,22 +174,22 @@ supabase db dump --linked --data-only -f data.sql   # 行データが必要な�
 
 ## Supabase keep-alive（自動 Pause 対策）
 
-Supabase 無料プランは 1 週間アクセスが無いとプロジェクトが自動 Pause されるため、`.github/workflows/supabase-keepalive.yml`（GitHub Actions、毎日 06:17 JST）が開発用・本番用の両 Supabase に anon key で軽い SELECT を送って Pause を防いでいる（Issue #125）。仕組みや注意事項はワークフロー冒頭のコメントを参照。
+Supabase 無料プランは 1 週間アクセスが無いとプロジェクトが自動 Pause されるため、`.github/workflows/supabase-keepalive.yml`（GitHub Actions、毎日 06:17 JST）が開発用・本番用の両 Supabase に publishable key で軽い SELECT を送って Pause を防いでいる（Issue #125）。仕組みや注意事項はワークフロー冒頭のコメントを参照。
 
 ### 必要な GitHub Secrets
 
 リポジトリの **Settings > Secrets and variables > Actions > Repository secrets** に以下の 4 つを登録する。未設定だと該当ジョブは「Secrets が未設定」で fail する。
 
-| Secret 名                          | 値                                                                               |
-| ---------------------------------- | -------------------------------------------------------------------------------- |
-| `KEEPALIVE_SUPABASE_URL_DEV`       | 開発用 Supabase の API URL（`https://<project-ref>.supabase.co`）                |
-| `KEEPALIVE_SUPABASE_ANON_KEY_DEV`  | 開発用 Supabase の anon key（アプリの `NEXT_PUBLIC_SUPABASE_ANON_KEY` と同じ値） |
-| `KEEPALIVE_SUPABASE_URL_PROD`      | 本番用 Supabase の API URL                                                       |
-| `KEEPALIVE_SUPABASE_ANON_KEY_PROD` | 本番用 Supabase の anon key                                                      |
+| Secret 名                                 | 値                                                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `KEEPALIVE_SUPABASE_URL_DEV`              | 開発用 Supabase の API URL（`https://<project-ref>.supabase.co`）                              |
+| `KEEPALIVE_SUPABASE_PUBLISHABLE_KEY_DEV`  | 開発用 Supabase の publishable key（アプリの `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` と同じ値） |
+| `KEEPALIVE_SUPABASE_URL_PROD`             | 本番用 Supabase の API URL                                                                     |
+| `KEEPALIVE_SUPABASE_PUBLISHABLE_KEY_PROD` | 本番用 Supabase の publishable key                                                             |
 
 - Secret 名は `.env.local` の変数名と一致しない（URL 用は `SUPABASE_URL` ではない。ジョブ内で `SUPABASE_URL` に展開しているだけ）。
 - URL は `https://` 付きで登録する（末尾スラッシュや前後の空白は無視。形式不正は「URL 形式が不正」で fail）。
-- キーは **Project Settings > API Keys** の **Legacy anon, service_role API keys** タブの JWT 形式 anon key（`eyJ...`）を第一候補にする。ワークフローは `apikey` と `Authorization: Bearer` に同じ値を載せる。publishable key（`sb_publishable_...`）は JWT ではないためホスト版で `Invalid JWT` になることがある（200 が返る場合のみ使ってよい）。
+- キーは **Project Settings > API Keys** の **Publishable and secret API keys** タブの publishable key（`sb_publishable_...`）。JWT ではないため、ワークフローは `apikey` ヘッダーだけに載せる（`Authorization: Bearer` に載せると `Invalid JWT` になりうる）。
 - キーをローテーションしたら Secrets も差し替え、手動実行で 200 を確認する。
 
 ### 動作確認（手動実行）
@@ -236,7 +236,7 @@ Docker 未起動なら起動する。`docker ps` で状態確認、`supabase sto
 
 ### ローカル Supabase を起動しているのに本番へ繋がる
 
-`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `_ANON_KEY` がホスト版のままだとアプリはホスト版に接続する（ローカルの Google クライアント設定も効かない）。ローカルの値（`http://127.0.0.1:54321` とそのスタックのキー）に戻し、cron ルート用に `SUPABASE_SERVICE_ROLE_KEY` も同じスタックの値に揃え、dev サーバを再起動する。切り分けにはローカル Auth の Google への redirect 先を見る（`accounts.google.com` になれば正常）。
+`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `_PUBLISHABLE_KEY` がホスト版のままだとアプリはホスト版に接続する（ローカルの Google クライアント設定も効かない）。ローカルの値（`http://127.0.0.1:54321` とそのスタックのキー）に戻し、cron ルート用に `SUPABASE_SECRET_KEY` も同じスタックの値に揃え、dev サーバを再起動する。切り分けにはローカル Auth の Google への redirect 先を見る（`accounts.google.com` になれば正常）。
 
 ```bash
 curl -s -o /dev/null -w "%{redirect_url}\n" "http://127.0.0.1:54321/auth/v1/authorize?provider=google&redirect_to=http%3A%2F%2Flocalhost%3A3000%2Fauth%2Fcallback"

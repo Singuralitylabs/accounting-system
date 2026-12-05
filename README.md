@@ -40,7 +40,7 @@ Next.js / TypeScript / Tailwind CSS + Mantine UI（グラフは `@mantine/charts
 Supabase・Google 認証・Slack 通知に加え、事前収支申告の未申告リマインド（Vercel Cron）用に以下が必要。一覧・設定手順は [docs/setup.md](./docs/setup.md) を参照。
 
 - `CRON_SECRET`: Vercel Cron からのリクエストを認証するシークレット
-- `SUPABASE_SERVICE_ROLE_KEY`: RLS を完全にバイパスできるキー。本アプリでは cron ルートの読み取りにのみ使うが、キー自体の権限は絞られていないため厳重に管理すること
+- `SUPABASE_SECRET_KEY`: RLS を完全にバイパスできるキー。本アプリでは cron ルートの読み取りにのみ使うが、キー自体の権限は絞られていないため厳重に管理すること
 
 ## お問い合わせ
 

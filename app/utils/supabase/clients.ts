@@ -15,7 +15,7 @@ export const createServerSupabase = () => {
 
   return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookies: {
         getAll() {
@@ -38,13 +38,13 @@ export const createServerSupabase = () => {
 
 /**
  * Server-only service-role client for the cron route (`app/api/cron/budget-declaration-reminder/route.ts`)
- * only: cron has no session cookie, so the anon key + RLS cannot read. Bypasses RLS, so use for
+ * only: cron has no session cookie, so the publishable key + RLS cannot read. Bypasses RLS, so use for
  * read-only purposes and never expose the key. Use createServerSupabase everywhere else.
  */
 export const createServiceRoleSupabase = () =>
   createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    process.env.SUPABASE_SECRET_KEY!,
     {
       auth: { persistSession: false },
       global: { fetch: createPostgrestFetch() },
