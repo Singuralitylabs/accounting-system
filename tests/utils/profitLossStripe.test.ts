@@ -15,7 +15,10 @@ import {
   diffClosingLines,
   sanitizeDiffKeys,
 } from "@/app/utils/profitLossDiff";
-import type { StripePLSource } from "@/app/utils/stripeAssignment";
+import {
+  summarizeStripeUnassigned,
+  type StripePLSource,
+} from "@/app/utils/stripeAssignment";
 import type { PLMonthLines } from "@/app/types/types";
 
 const month = "2026-11";
@@ -130,6 +133,24 @@ describe("損益計算書への Stripe 決済の計上", () => {
       buildMonthReport({ ...input, includeAdjustmentDetails: false })
         .stripeUnassigned,
     ).toBeUndefined();
+  });
+
+  it("確定済みの月では、確定明細に残っている売上・返金を未振り分けの金額に含めない", () => {
+    const unassigned: StripePLSource = { ...stripeSource(), mappings: [] };
+    expect(summarizeStripeUnassigned(month, unassigned)).toEqual({
+      count: 2,
+      amount: 7000,
+    });
+    expect(
+      summarizeStripeUnassigned(month, unassigned, new Set(["stripe_sale:1"])),
+    ).toEqual({ count: 2, amount: 2000 });
+    expect(
+      summarizeStripeUnassigned(
+        month,
+        unassigned,
+        new Set(["stripe_sale:1", "stripe_refund:1", "stripe_fee:1"]),
+      ),
+    ).toEqual({ count: 1, amount: 3000 });
   });
 
   it("確定明細に保存して読み戻しても同じ集計になる", () => {

@@ -453,10 +453,18 @@ export const buildMonthReport = (
           input.closing?.lines,
         )
       : undefined,
-    // Live even for closed months: these payments are missing from both live and closed totals.
+    // Live routing even for closed months, minus what the closing snapshot still counts.
     stripeUnassigned:
       monthlyDetails && input.stripe
-        ? summarizeStripeUnassigned(input.month, input.stripe)
+        ? summarizeStripeUnassigned(
+            input.month,
+            input.stripe,
+            new Set(
+              (input.closing?.lines ?? []).map(
+                (line) => `${line.source_type}:${line.source_id}`,
+              ),
+            ),
+          )
         : undefined,
     closing: input.closing ? toClosingInfo(input.closing.header) : null,
     // Only for roles that can act on diffs (includeAdjustmentDetails = accounting / admin).

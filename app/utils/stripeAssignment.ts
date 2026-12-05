@@ -287,17 +287,26 @@ export const buildStripeMonthLines = (
   );
 };
 
+// closedLineKeys ("source_type:source_id" of a closed month's lines): an unassigned payment whose
+// sale / refund is still in the closing snapshot is counted there, so only the rest is reported.
 export const summarizeStripeUnassigned = (
   month: string,
   source: StripePLSource,
+  closedLineKeys: ReadonlySet<string> = new Set(),
 ): StripeUnassignedSummary => {
   const index = buildStripeMappingIndex(source.mappings, source.assignments);
   let count = 0;
   let amount = 0;
   source.payments.forEach((payment) => {
     if (resolveStripePayment(payment, index).status === "assigned") return;
-    const sales = jstMonthKeyOf(payment.paid_at) === month ? payment.amount : 0;
-    const refunded = refundTotalInMonth(payment, month);
+    const sales =
+      jstMonthKeyOf(payment.paid_at) === month &&
+      !closedLineKeys.has(`stripe_sale:${payment.id}`)
+        ? payment.amount
+        : 0;
+    const refunded = closedLineKeys.has(`stripe_refund:${payment.id}`)
+      ? 0
+      : refundTotalInMonth(payment, month);
     if (sales === 0 && refunded === 0) return;
     count += 1;
     amount += sales - refunded;
