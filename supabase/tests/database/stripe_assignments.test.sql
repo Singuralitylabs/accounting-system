@@ -2,7 +2,7 @@
 -- stripe_payment_assignments RLS, get_stripe_pl_payments and the Stripe closing line types.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(27);
+SELECT plan(28);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -104,12 +104,19 @@ SELECT ok(
   NOT has_function_privilege('anon', 'public.get_stripe_pl_payments(timestamptz, timestamptz)', 'EXECUTE'),
   'anon は get_stripe_pl_payments を実行できない');
 
--- Changing the matter's team moves the routing with it (the owner cannot write the mappings
--- directly); deleting the matter then keeps that team.
+-- Changing the matter's team moves the routing with it, also when the matter owner (who cannot
+-- write the routing tables under RLS) edits it; deleting the matter then keeps that team.
+UPDATE public.stripe_payment_assignments SET matter_id = (SELECT id FROM public.matters WHERE title = 'A案件');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 UPDATE public.matters SET team = 'Cチーム' WHERE title = 'A案件';
+RESET ROLE;
 SELECT is(
   (SELECT team FROM public.stripe_item_mappings WHERE price_id IS NULL), 'Cチーム',
-  '案件のチームを変えると、その案件を指定した振り分けのチームも変わる');
+  '案件の所有者が案件のチームを変えると、その案件を指定した振り分け表のチームも変わる');
+SELECT is(
+  (SELECT team FROM public.stripe_payment_assignments), 'Cチーム',
+  '案件の所有者が案件のチームを変えると、その案件を指定した決済単位の割り当てのチームも変わる');
 DELETE FROM public.matters WHERE title = 'A案件';
 SELECT is(
   (SELECT team FROM public.stripe_item_mappings WHERE price_id IS NULL), 'Cチーム',
