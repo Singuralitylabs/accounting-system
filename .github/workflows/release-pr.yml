@@ -447,11 +447,17 @@ jobs:
           fi
 
           # Use the Session Pooler connection string (direct connections may be IPv6-only and unreachable).
-          if OUTPUT=$(PGPASSWORD="$SUPABASE_READONLY_DB_PASSWORD" ./node_modules/.bin/supabase migration list --remote="$SUPABASE_READONLY_DB_URL" 2>&1); then
+          # --output-format text: the CLI switches to JSON when it detects a coding agent, which the table parsing below would read as "no mismatch".
+          if OUTPUT=$(PGPASSWORD="$SUPABASE_READONLY_DB_PASSWORD" ./node_modules/.bin/supabase migration list --output-format text --remote="$SUPABASE_READONLY_DB_URL" 2>&1); then
             # Fail closed (no PR) if the output contains the password.
             if [[ "$OUTPUT" == *"$SUPABASE_READONLY_DB_PASSWORD"* ]]; then
               echo "::error::migration list の出力にパスワードが含まれているため中断します（Issue #195）。"
               exit 1
+            fi
+            # Without the table header the format is unknown; treat it as unconfirmed rather than "no mismatch".
+            if ! printf '%s\n' "$OUTPUT" | grep -Eq '^[[:space:]]*Local[[:space:]]*\|[[:space:]]*Remote[[:space:]]*\|'; then
+              fallback "migration list の出力形式を解釈できない"
+              exit 0
             fi
             # A row with exactly one of Local / Remote empty is an unapplied file (Remote empty) or a history entry missing locally (Local empty). The header and separator rows have both columns filled.
             # The CLI wraps cells in backticks and renders an empty cell as "` `", so strip backticks as well as spaces.
