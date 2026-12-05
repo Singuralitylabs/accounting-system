@@ -3,6 +3,7 @@ import type { IconType } from "react-icons";
 import {
   FaChartLine,
   FaCog,
+  FaCreditCard,
   FaFileInvoiceDollar,
   FaRegIdCard,
 } from "react-icons/fa";
@@ -12,6 +13,7 @@ const NAV_ICONS: Record<string, IconType> = {
   "/matters": FaRegIdCard,
   "/profit-loss": FaChartLine,
   "/budget-declarations": FaFileInvoiceDollar,
+  "/stripe-payments": FaCreditCard,
   "/dashboard": FaCog,
 };
 

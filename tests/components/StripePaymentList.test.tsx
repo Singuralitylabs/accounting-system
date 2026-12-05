@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import StripePaymentList from "@/app/components/stripePayments/StripePaymentList";
+import type { StripePaymentListRow } from "@/app/utils/stripePayment";
+import { renderWithMantine } from "../testUtils/renderWithMantine";
+
+const mockPush = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+  usePathname: () => "/stripe-payments",
+}));
+
+const item = (paymentId: number, name: string, amount: number) => ({
+  id: paymentId,
+  payment_id: paymentId,
+  line_no: 0,
+  product_id: null,
+  price_id: null,
+  name,
+  quantity: 1,
+  amount,
+});
+
+const base = {
+  source_type: "checkout_session",
+  payment_intent_id: "pi_1",
+  charge_id: "ch_1",
+  subscription_id: null,
+  customer_id: null,
+  currency: "jpy",
+  livemode: true,
+  inserted_at: "",
+  updated_at: "",
+  stripe_disputes: [],
+};
+
+const payments: StripePaymentListRow[] = [
+  {
+    ...base,
+    id: 1,
+    source_id: "cs_1",
+    kind: "one_time",
+    customer_name: "山田 花子",
+    amount: 5000,
+    fee: 180,
+    paid_at: "2026-12-01T01:00:00+00:00",
+    stripe_payment_items: [item(1, "プログラミング体験会支援", 5000)],
+    stripe_refunds: [],
+  },
+  {
+    ...base,
+    id: 2,
+    source_type: "invoice",
+    source_id: "in_1",
+    kind: "subscription",
+    customer_name: "鈴木 一郎",
+    amount: 3000,
+    fee: null,
+    paid_at: "2026-12-02T01:00:00+00:00",
+    stripe_payment_items: [item(2, "月額会員", 3000)],
+    stripe_refunds: [
+      {
+        id: "re_1",
+        payment_id: 2,
+        amount: 3000,
+        status: "succeeded",
+        reason: null,
+        refunded_at: "",
+        livemode: true,
+        inserted_at: "",
+        updated_at: "",
+      },
+    ],
+  },
+];
+
+const rows = () => screen.getAllByRole("row").slice(1);
+
+describe("StripePaymentList", () => {
+  beforeEach(() => {
+    mockPush.mockClear();
+  });
+
+  it("決済の一覧と月の合計を表示する", () => {
+    renderWithMantine(
+      <StripePaymentList month="2026-12" payments={payments} />,
+    );
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByText("プログラミング体験会支援")).toBeInTheDocument();
+    expect(screen.getByText("全額返金")).toBeInTheDocument();
+    expect(screen.getByText("この月の合計（2 件）")).toBeInTheDocument();
+    // Summary net 8000 - 180 - 3000 equals row 1 net 5000 - 180.
+    expect(screen.getAllByText("￥4,820")).toHaveLength(2);
+    expect(screen.getByText("手数料未確定 1 件を含まない")).toBeInTheDocument();
+  });
+
+  it("項目名で絞り込むと合計も絞り込み結果になる", () => {
+    renderWithMantine(
+      <StripePaymentList month="2026-12" payments={payments} />,
+    );
+    fireEvent.change(screen.getByLabelText("項目名"), {
+      target: { value: "月額" },
+    });
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]).getByText("鈴木 一郎")).toBeInTheDocument();
+    expect(screen.getByText("絞り込み結果の合計（1 件）")).toBeInTheDocument();
+  });
+
+  it("決済が無い月はその旨を表示する", () => {
+    renderWithMantine(<StripePaymentList month="2026-11" payments={[]} />);
+    expect(screen.getByText("この月の決済はありません。")).toBeInTheDocument();
+  });
+
+  it("Stripe ダッシュボードへのリンクを新しいタブで開く", () => {
+    renderWithMantine(
+      <StripePaymentList month="2026-12" payments={payments} />,
+    );
+    const links = screen.getAllByRole("link", { name: "開く" });
+    expect(links[0]).toHaveAttribute(
+      "href",
+      "https://dashboard.stripe.com/payments/pi_1",
+    );
+    expect(links[0]).toHaveAttribute("target", "_blank");
+  });
+});

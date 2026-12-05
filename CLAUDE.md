@@ -82,4 +82,5 @@ supabase start | stop | reset   # local Supabase (reset re-applies supabase/migr
 - `app/utils/profitLossLogic.ts` / `profitLossClosing.ts` / `profitLossDiff.ts` — pure functions for P&L aggregation, monthly closing, post-closing change detection. Fetching is `app/utils/supabase/profitLossSource.ts` (never expose as a Server Action)
 - `app/utils/supabase/editMatterInfo.ts` — matter CRUD core; `profiles.ts` / `matters.ts` / `costs.ts` / `businesses.ts` / `selectOptions.ts` — per-domain DB helpers
 - `app/actions/slack/` — Slack notification Server Actions
+- `app/api/stripe/webhook/route.ts` + `app/utils/stripe/` — Stripe payment ingestion (signature-verified webhook; objects re-fetched by id, upserts keyed by Stripe ids so redelivery is safe). Writes use the service role, so `stripePaymentRepository.ts` must never become a Server Action. Backfill: `scripts/stripe-backfill.ts`
 - Docs (Japanese): `docs/setup.md` / `specification.md` / `database.md` / `testing.md`

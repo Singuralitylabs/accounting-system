@@ -76,21 +76,27 @@ SLACK_CHANNEL_NAME=
 
 # 事前収支申告リマインド（Vercel Cron）用。ローカルでは任意の値でよい。
 CRON_SECRET=your-cron-secret
+
+# Stripe 決済の取り込み（任意。使わないなら書かなくてよい）。ローカルは必ずテストモードのキー。
+STRIPE_SECRET_KEY=rk_test_xxx
+STRIPE_WEBHOOK_SECRET=whsec_xxx
 ```
 
-`.env.local` に書くのは次の 8 つ（任意の `SLACK_CHANNEL_NAME` を除く）。
+`.env.local` に書くのは次の 8 つ（任意の `SLACK_CHANNEL_NAME` と Stripe の 2 つを除く）。
 
-| 変数                            | 参照箇所                                                                         | 取り扱い                                                                                                                                                                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | `app/utils/supabase/clients.ts`、`middleware.ts`                                 | ローカルは `http://127.0.0.1:54321`。ホスト版は `https://<project-ref>.supabase.co`                                                                                                                                                                      |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 同上                                                                             | 低権限のキー。公開リポジトリや共有ドキュメントに値を書かない                                                                                                                                                                                             |
-| `SUPABASE_SERVICE_ROLE_KEY`     | `createServiceRoleSupabase`（`app/utils/supabase/clients.ts`）                   | RLS をバイパスする。サーバ側のみ。本アプリでは `app/api/cron/budget-declaration-reminder/route.ts` の読み取りにだけ使うが、キー自体の権限はそれに限定されない                                                                                            |
-| `PROJECT_ID`                    | `package.json` の `db:types`、`.mcp.json`                                        | 公開可能な project ref。`config.toml` の `project_id` とは別物                                                                                                                                                                                           |
-| `GOOGLE_CLIENT_ID`              | `supabase/config.toml` の `env(GOOGLE_CLIENT_ID)`                                | ローカル Supabase 専用                                                                                                                                                                                                                                   |
-| `GOOGLE_CLIENT_SECRET`          | `supabase/config.toml` の `env(GOOGLE_CLIENT_SECRET)`                            | 秘匿。ローカル Supabase 専用                                                                                                                                                                                                                             |
-| `SLACK_WEBHOOK_URL`             | `app/actions/slack/index.ts`、`app/utils/slack/sendBudgetDeclarationReminder.ts` | 秘匿。投稿先チャンネルはこの Webhook で決まる。チャンネルを変えるときは Slack で新しい Webhook を作成し、本番の環境変数を差し替えて再デプロイする（画面からは変更できない）。表示用の `SLACK_CHANNEL_NAME` も合わせて更新する                            |
-| `SLACK_CHANNEL_NAME`            | `app/components/dynamic/DynamicAccounting.tsx`                                   | 表示専用・任意。「担当者に連絡」モーダルのタイトルに出す投稿先チャンネル名（例: `#経理連絡`）。実際の投稿先は `SLACK_WEBHOOK_URL` の Webhook で決まり、この値は影響しない。未設定なら表示しない。クライアントには露出しない（`NEXT_PUBLIC_` を付けない） |
-| `CRON_SECRET`                   | `app/api/cron/budget-declaration-reminder/route.ts`                              | 秘匿。第三者に知られると cron エンドポイントを叩ける                                                                                                                                                                                                     |
+| 変数                            | 参照箇所                                                                         | 取り扱い                                                                                                                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | `app/utils/supabase/clients.ts`、`middleware.ts`                                 | ローカルは `http://127.0.0.1:54321`。ホスト版は `https://<project-ref>.supabase.co`                                                                                                                                                                           |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 同上                                                                             | 低権限のキー。公開リポジトリや共有ドキュメントに値を書かない                                                                                                                                                                                                  |
+| `SUPABASE_SERVICE_ROLE_KEY`     | `createServiceRoleSupabase`（`app/utils/supabase/clients.ts`）                   | RLS をバイパスする。サーバ側のみ。本アプリでは `app/api/cron/budget-declaration-reminder/route.ts` の読み取りと、Stripe 取り込み（`app/api/stripe/webhook/route.ts`・`scripts/stripe-backfill.ts`）の書き込みにだけ使うが、キー自体の権限はそれに限定されない |
+| `PROJECT_ID`                    | `package.json` の `db:types`、`.mcp.json`                                        | 公開可能な project ref。`config.toml` の `project_id` とは別物                                                                                                                                                                                                |
+| `GOOGLE_CLIENT_ID`              | `supabase/config.toml` の `env(GOOGLE_CLIENT_ID)`                                | ローカル Supabase 専用                                                                                                                                                                                                                                        |
+| `GOOGLE_CLIENT_SECRET`          | `supabase/config.toml` の `env(GOOGLE_CLIENT_SECRET)`                            | 秘匿。ローカル Supabase 専用                                                                                                                                                                                                                                  |
+| `SLACK_WEBHOOK_URL`             | `app/actions/slack/index.ts`、`app/utils/slack/sendBudgetDeclarationReminder.ts` | 秘匿。投稿先チャンネルはこの Webhook で決まる。チャンネルを変えるときは Slack で新しい Webhook を作成し、本番の環境変数を差し替えて再デプロイする（画面からは変更できない）。表示用の `SLACK_CHANNEL_NAME` も合わせて更新する                                 |
+| `SLACK_CHANNEL_NAME`            | `app/components/dynamic/DynamicAccounting.tsx`                                   | 表示専用・任意。「担当者に連絡」モーダルのタイトルに出す投稿先チャンネル名（例: `#経理連絡`）。実際の投稿先は `SLACK_WEBHOOK_URL` の Webhook で決まり、この値は影響しない。未設定なら表示しない。クライアントには露出しない（`NEXT_PUBLIC_` を付けない）      |
+| `CRON_SECRET`                   | `app/api/cron/budget-declaration-reminder/route.ts`                              | 秘匿。第三者に知られると cron エンドポイントを叩ける                                                                                                                                                                                                          |
+| `STRIPE_SECRET_KEY`             | `app/utils/stripe/stripeGateway.ts`                                              | 任意（Stripe 取り込みを使う場合のみ）。秘匿。読み取り権限だけの制限付きキー（下記「Stripe 決済の取り込み」）。`rk_live_` / `sk_live_` で始まると本番モードとして扱う                                                                                          |
+| `STRIPE_WEBHOOK_SECRET`         | `app/api/stripe/webhook/route.ts`                                                | 任意（同上）。秘匿。Webhook エンドポイントごとに異なり、テストモードと本番でも別の値                                                                                                                                                                          |
 
 次の名前は `.env.local` に書かない: `NEXT_PUBLIC_ENV`（未使用）、`SUPABASE_URL`（アプリは参照しない。keep-alive ジョブ内の環境変数名で、Secret 名は `KEEPALIVE_SUPABASE_URL_DEV` / `_PROD`）、`LOCAL_DB_URL`（未使用）、`VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL`（Vercel が本番ランタイムに注入。申告ページ URL の組み立て用）、`ANALYZE`（`ANALYZE=true yarn build` のときだけバンドル分析）。
 
@@ -171,6 +177,59 @@ supabase db dump --linked --data-only -f data.sql   # 行データが必要な�
 `.env.local` をローカルの値に戻したら dev サーバを再起動する。
 
 ---
+
+## Stripe 決済の取り込み
+
+Stripe の決済を Webhook で `stripe_*` テーブルに取り込む（仕様: `docs/specification.md` 4.21）。**最初はテストモードで確認し、本番の有効化は最後に行う。**
+
+### 1. API キー（制限付きキー）
+
+Stripe ダッシュボードの「開発者」→「API キー」→「制限付きのキーを作成」で、次のリソースを**読み取り**のみ許可したキーを作る（書き込み権限は付けない）。
+
+- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices、Balance（残高取引。手数料の取得に使う）
+
+ダッシュボード上の名称は変わることがある。テストモードで「2. ローカルで試す」を行い、権限エラー（`stripe_events` の `error_message` に permission などと出る）が無いことを確認してから本番のキーを作る。
+
+テストモードと本番で別々に作る。値を `STRIPE_SECRET_KEY` に設定する。
+
+### 2. ローカルで試す（Stripe CLI）
+
+```bash
+stripe login
+stripe listen --forward-to localhost:3000/api/stripe/webhook
+# 表示された whsec_... を .env.local の STRIPE_WEBHOOK_SECRET に設定して yarn dev を再起動
+stripe trigger checkout.session.completed   # 単発決済
+stripe trigger invoice.paid                  # サブスクの請求
+stripe trigger charge.refunded               # 返金
+stripe events resend evt_...                 # 再送しても重複しないことを確認
+```
+
+経理担当者か管理者でログインし、`/stripe-payments` に表示されることを確認する。
+
+### 3. Webhook エンドポイントの登録（ホスト環境）
+
+Stripe ダッシュボードの「開発者」→「Webhook」でエンドポイントを追加する。
+
+- URL: `https://<ホスト>/api/stripe/webhook`
+- 送信するイベント: `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`invoice.paid`、`payment_intent.succeeded`、`charge.updated`、`charge.refunded`、`refund.created`、`refund.updated`、`refund.failed`、`charge.dispute.created`、`charge.dispute.updated`、`charge.dispute.closed`
+- 表示された署名シークレットを Vercel の環境変数 `STRIPE_WEBHOOK_SECRET` に設定して再デプロイする
+
+イベントの中身は使わず、ID から Stripe API で最新のオブジェクトを取り直すため、エンドポイントの API バージョンは何でもよい。
+
+本番の有効化は、migration の本番適用 → 本番の `STRIPE_SECRET_KEY`（`rk_live_`）と `STRIPE_WEBHOOK_SECRET` の設定 → 本番の Webhook 登録 の順に行う（テーブルが無い状態でイベントが届くと失敗し、Stripe が再送し続ける）。
+
+### 4. 過去分の取り込み（バックフィル）
+
+```bash
+yarn stripe:backfill --since 2026-04-01            # 2026-04-01 0:00（JST）以降に作成された分
+yarn stripe:backfill --since 2026-04-01 --until 2026-10-01
+```
+
+`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料は通常 `charge.updated` で後から入るが、取りこぼした場合も再実行すれば入る。
+
+### 5. 取り込みの確認
+
+受信したイベントは `stripe_events` に残る（`status` が `failed` の行は `error_message` に理由）。JPY 以外の決済、元の決済を特定できない返金・チャージバック、同じ PaymentIntent が別の決済として登録済みのもの（`error_message` に「登録済み」）は `failed` で記録され、再送されない。最後のものは取り込み側の想定外の状態なので、Stripe ダッシュボードで決済の所属先（Checkout / 請求書）を確認して開発者に連絡する。それ以外の失敗は Stripe が最大 3 日間再送し、成功すれば上書きされる。
 
 ## Supabase keep-alive（自動 Pause 対策）
 
