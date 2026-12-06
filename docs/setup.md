@@ -269,6 +269,19 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 
 ---
 
+## 依存パッケージの自動更新（Dependabot）
+
+`.github/dependabot.yml` により、Dependabot が毎週月曜 09:00 JST に npm（`package.json` / `yarn.lock`）と GitHub Actions の更新を確認し、`main` 向けに PR を作る（Issue #283）。minor / patch はエコシステムごとに 1 つの PR にまとめ、メジャー更新はパッケージごとに個別の PR になる。マージ前に CI がすべて通ることを確認し、メジャー更新は変更履歴（破壊的変更）も確認する。
+
+更新対象から外しているもの（手動で更新する）:
+
+- **Supabase CLI（npm の `supabase`）**: バージョンを `package.json` / `.github/workflows/db-test.yml` / `.cursor/setup/supabase-up.sh`（`.deb` の SHA-256 含む）の 3 か所で一致させる必要があるため（上の「Supabase CLI」）。脆弱性対応の自動 PR も作られないので、上げるときは 3 か所を同じ PR で変更する。
+- **一緒に移行が必要なフレームワーク系のメジャー更新**（Next.js / React / Mantine / ESLint / Tailwind CSS と、それに対応する型・プラグイン）と `@types/node` のメジャー更新（CI / Vercel の Node.js のメジャーに合わせる）。minor / patch は対象。
+
+脆弱性のある依存を検知したときに修正 PR を作る **Dependabot security updates** はこのファイルとは別設定で、**Settings > Advanced Security > Dependabot** で有効にする（Dependabot alerts も同じ画面）。設定ファイルのエラーは **Insights > Dependency graph > Dependabot** で確認できる。
+
+---
+
 ## 本番リリース
 
 手順は [`docs/release.md`](./release.md)。本番 DB へのマイグレーション適用（`supabase db push --remote`）は手動で行う（ワークフローは実行しない）。

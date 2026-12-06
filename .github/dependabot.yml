@@ -1,0 +1,57 @@
+# Dependabot version updates. Operating notes (exclusions and why) live in docs/setup.md "依存パッケージの自動更新（Dependabot）".
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    # release is reached only via main (docs/release.md); never open update PRs against release.
+    target-branch: main
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 5
+    ignore:
+      # The CLI version is pinned in three places (package.json, .github/workflows/db-test.yml,
+      # .cursor/setup/supabase-up.sh incl. the .deb SHA-256); bumping only package.json makes CI and local drift.
+      - dependency-name: supabase
+      # These majors need a coordinated migration (Next 15 needs React 19, Mantine/ESLint/Tailwind majors break config),
+      # so a lone bump PR would only fail CI. Upgrade them by hand.
+      - dependency-name: next
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint-config-next
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@next/bundle-analyzer"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@mantine/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
+      # Must follow the Node.js major used by CI / Vercel, not the latest.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      github-actions:
+        patterns: ["*"]
