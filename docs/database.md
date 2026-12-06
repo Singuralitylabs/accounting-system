@@ -183,7 +183,7 @@ Stripe の決済を閲覧するための取り込み先（migration 47。仕様�
 
 ### 3.20 Stripe 決済の振り分け（stripe_item_mappings / stripe_payment_assignments）
 
-Stripe 決済をチーム・案件に振り分け、損益計算書に計上するための表（migration 48。仕様は `docs/specification.md` 4.21.4 / 4.16.2）。振り分けの解決（決済単位 → 価格単位 → 商品単位。明細がすべて同じ振り分け先のときだけ）は TypeScript（`app/utils/stripeAssignment.ts`）で行い、SQL に持たない。
+Stripe 決済をチームに振り分け、損益計算書に計上するための表（migration 48。仕様は `docs/specification.md` 4.21.4 / 4.16.2）。振り分けの解決（決済単位 → 価格単位 → 商品単位。明細がすべて同じ振り分け先のときだけ）は TypeScript（`app/utils/stripeAssignment.ts`）で行い、SQL に持たない。
 
 - `stripe_item_mappings`: 商品 ID（`price_id` が NULL なら商品のすべての価格）→ チーム（必須）・案件（任意）。商品単位の行は商品ごとに 1 つ、価格単位の行は価格ごとに 1 つ（部分 UNIQUE）。`item_name` は登録時の項目名で表示用。
 - `stripe_payment_assignments`: 決済 1 件単位の割り当て（`payment_id` が主キー、決済の削除で CASCADE）。振り分け表で解決できない決済と例外用。

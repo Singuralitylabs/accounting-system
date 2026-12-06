@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import StripePaymentList from "@/app/components/stripePayments/StripePaymentList";
 import type { StripePaymentListRow } from "@/app/utils/stripePayment";
@@ -15,9 +15,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
   usePathname: () => "/stripe-payments",
 }));
+const saveStripePaymentAssignment = vi.fn();
 vi.mock("@/app/utils/supabase/stripeAssignments", () => ({
-  saveStripePaymentAssignment: vi.fn(),
+  saveStripePaymentAssignment: (...args: unknown[]) =>
+    saveStripePaymentAssignment(...args),
 }));
+vi.mock("@/app/utils/notify", () =>
+  import("@/tests/testUtils/mockNotify").then((m) => m.mockNotify()),
+);
 
 const routing = { mappings: [], assignments: [] };
 
@@ -146,5 +151,46 @@ describe("StripePaymentList", () => {
       "https://dashboard.stripe.com/payments/pi_1",
     );
     expect(links[0]).toHaveAttribute("target", "_blank");
+  });
+  it("案件付きの割り当ては案件名を出さず、個別に割り当て直すと案件なしで保存する", async () => {
+    saveStripePaymentAssignment.mockClear().mockResolvedValue({});
+    renderWithMantine(
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={{
+          mappings: [],
+          assignments: [
+            {
+              payment_id: 1,
+              team: "広報",
+              matter_id: 5,
+              matters: { title: "体験会案件", team: "広報" },
+              stripe_payments: null,
+            },
+          ],
+        }}
+      />,
+    );
+    const row = rows().find((r) => within(r).queryByText("山田 花子"));
+    expect(row).toBeDefined();
+    expect(within(row!).getByText(/広報/)).toBeInTheDocument();
+    expect(screen.queryByText(/体験会案件/)).toBeNull();
+
+    fireEvent.click(
+      within(row!).getByRole("button", { name: "個別に割り当て" }),
+    );
+    expect(await screen.findByRole("textbox", { name: "チーム" })).toHaveValue(
+      "広報",
+    );
+    expect(screen.queryByRole("textbox", { name: /案件/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(saveStripePaymentAssignment).toHaveBeenCalledWith({
+        paymentId: 1,
+        team: "広報",
+        matterId: null,
+      }),
+    );
   });
 });
