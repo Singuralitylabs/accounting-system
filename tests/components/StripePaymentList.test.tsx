@@ -249,6 +249,33 @@ describe("StripePaymentList", () => {
     expect(screen.getByRole("region", { name: "決済一覧" })).toHaveFocus();
   });
 
+  it("同じ月のまま URL が変わったら（戻る・進む）項目名と表示を追従する", () => {
+    // A fresh element each time: React skips re-rendering an identical element.
+    const ui = () => (
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />
+    );
+    const { rerender } = renderWithMantine(ui());
+    expect(rows()).toHaveLength(2);
+
+    mockSearch = `item=${encodeURIComponent("月額会員")}&view=items`;
+    rerender(ui());
+    expect(screen.getByRole("button", { name: "月額会員" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+
+    mockSearch = `item=${encodeURIComponent("月額会員")}`;
+    rerender(ui());
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "項目名" })).toHaveValue(
+      "月額会員",
+    );
+  });
+
   it("URL の view=items なら項目名別の集計で開く", () => {
     mockSearch = "view=items";
     renderWithMantine(
