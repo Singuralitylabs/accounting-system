@@ -13,6 +13,7 @@ import {
   effectiveRoles,
   isProfileClass,
   visibleNavItems,
+  visibleExternalPaymentItems,
   ROUTE_PERMISSIONS,
   AUTH_ONLY_ROUTES,
   isAuthOnlyPath,
@@ -117,6 +118,10 @@ describe("ROUTE_PERMISSIONS による各保護ルートの認可", () => {
     ["/recurring-costs", "public", true, false],
     ["/extra-entries", "accounting", false, true],
     ["/extra-entries", "public", true, false],
+    ["/external-payments", "accounting", false, true],
+    ["/external-payments", "admin", false, true],
+    ["/external-payments", "public", true, false],
+    ["/external-payments", "public", false, false],
     ["/stripe-payments", "accounting", false, true],
     ["/stripe-payments", "admin", false, true],
     ["/stripe-payments", "public", true, false],
@@ -194,7 +199,7 @@ describe("visibleNavItems", () => {
       "/matters",
       "/profit-loss",
       "/budget-declarations",
-      "/stripe-payments",
+      "/external-payments",
       "/dashboard",
     ]);
   });
@@ -216,7 +221,7 @@ describe("visibleNavItems", () => {
       "/matters",
       "/profit-loss",
       "/budget-declarations",
-      "/stripe-payments",
+      "/external-payments",
     ]);
   });
 
@@ -225,7 +230,7 @@ describe("visibleNavItems", () => {
       "/matters",
       "/profit-loss",
       "/budget-declarations",
-      "/stripe-payments",
+      "/external-payments",
       "/dashboard",
     ]);
   });
@@ -237,12 +242,12 @@ describe("visibleNavItems", () => {
     ]);
   });
 
-  it("accounting には案件カード・損益計算書・事前収支申告・Stripe 決済を表示する", () => {
+  it("accounting には案件カード・損益計算書・事前収支申告・外部決済サービスを表示する", () => {
     expect(hrefsFor("accounting")).toEqual([
       "/matters",
       "/profit-loss",
       "/budget-declarations",
-      "/stripe-payments",
+      "/external-payments",
     ]);
   });
 
@@ -255,6 +260,37 @@ describe("visibleNavItems", () => {
     const items = visibleNavItems("admin", false);
     expect(items).toHaveLength(5);
     for (const item of items) {
+      expect(item.description.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("visibleExternalPaymentItems", () => {
+  const hrefsFor = (
+    profileClass: string | null | undefined,
+    isTeamleader?: boolean,
+  ) =>
+    visibleExternalPaymentItems(profileClass, isTeamleader).map(
+      (item) => item.href,
+    );
+
+  it("accounting・admin には Stripe 決済を表示する", () => {
+    expect(hrefsFor("accounting")).toEqual(["/stripe-payments"]);
+    expect(hrefsFor("admin", true)).toEqual(["/stripe-payments"]);
+  });
+
+  it("public・チームリーダー・ロール null には何も表示しない", () => {
+    expect(hrefsFor("public")).toEqual([]);
+    expect(hrefsFor("public", true)).toEqual([]);
+    expect(hrefsFor(null)).toEqual([]);
+  });
+
+  it("外部決済サービスを開けるロールは、一覧のどのサービスも開ける", () => {
+    const hubRoles = ROUTE_PERMISSIONS["/external-payments"];
+    for (const item of visibleExternalPaymentItems("admin", true)) {
+      expect(ROUTE_PERMISSIONS[item.href]).toEqual(
+        expect.arrayContaining(hubRoles),
+      );
       expect(item.description.length).toBeGreaterThan(0);
     }
   });

@@ -50,6 +50,8 @@ export const ROUTE_PERMISSIONS: Record<string, Role[]> = {
   "/profit-loss": ["teamleader", "accounting", "admin"],
   "/recurring-costs": ["accounting", "admin"],
   "/extra-entries": ["accounting", "admin"],
+  // Hub for external payment services; same roles as every service page it lists.
+  "/external-payments": ["accounting", "admin"],
   // Matches stripe_* RLS (read: accounting / admin).
   "/stripe-payments": ["accounting", "admin"],
   "/dashboard": ["admin"],
@@ -151,9 +153,9 @@ const NAV_ITEMS: NavItem[] = [
     description: "翌月のチーム収支の見込みを申告・確認します",
   },
   {
-    href: "/stripe-payments",
-    label: "Stripe 決済",
-    description: "Stripe で受けた決済を確認し、チーム・案件に振り分けます",
+    href: "/external-payments",
+    label: "外部決済サービス",
+    description: "Stripe など外部の決済サービスで受けた決済を確認します",
   },
   {
     href: "/dashboard",
@@ -162,14 +164,34 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export const visibleNavItems = (
+// Cards on the /external-payments hub, one per service.
+const EXTERNAL_PAYMENT_ITEMS: NavItem[] = [
+  {
+    href: "/stripe-payments",
+    label: "Stripe 決済",
+    description: "Stripe で受けた決済を確認し、チーム・案件に振り分けます",
+  },
+];
+
+const filterByRole = (
+  items: NavItem[],
   profileClass: string | null | undefined,
   isTeamleader: boolean | null | undefined,
 ) =>
-  NAV_ITEMS.filter((item) => {
+  items.filter((item) => {
     const allowedClasses = ROUTE_PERMISSIONS[item.href];
     return (
       !allowedClasses ||
       hasClassAccess(allowedClasses, profileClass, isTeamleader)
     );
   });
+
+export const visibleNavItems = (
+  profileClass: string | null | undefined,
+  isTeamleader: boolean | null | undefined,
+) => filterByRole(NAV_ITEMS, profileClass, isTeamleader);
+
+export const visibleExternalPaymentItems = (
+  profileClass: string | null | undefined,
+  isTeamleader: boolean | null | undefined,
+) => filterByRole(EXTERNAL_PAYMENT_ITEMS, profileClass, isTeamleader);

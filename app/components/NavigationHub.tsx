@@ -6,6 +6,7 @@ import {
   FaCreditCard,
   FaFileInvoiceDollar,
   FaRegIdCard,
+  FaWallet,
 } from "react-icons/fa";
 import type { NavItem } from "../utils/permissions";
 
@@ -13,6 +14,7 @@ const NAV_ICONS: Record<string, IconType> = {
   "/matters": FaRegIdCard,
   "/profit-loss": FaChartLine,
   "/budget-declarations": FaFileInvoiceDollar,
+  "/external-payments": FaWallet,
   "/stripe-payments": FaCreditCard,
   "/dashboard": FaCog,
 };
