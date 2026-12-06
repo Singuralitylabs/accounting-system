@@ -271,7 +271,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 
 ## 依存パッケージの自動更新（Dependabot）
 
-`.github/dependabot.yml` が `main` にあるだけで有効になり（Settings の変更は不要）、Dependabot が毎週月曜 09:00 JST に更新を確認して `main` 向けに PR を作る（Issue #283。`main` に入った直後にも 1 回実行される）。開いたままの PR はエコシステムごとに 5 件までで、それを超える更新は既存の PR をマージ / クローズすると順に作られる。
+`.github/dependabot.yml` が `main` にあるだけで有効になり（Settings の変更は不要）、Dependabot が毎週月曜 09:00 JST に更新を確認して `main` 向けに PR を作る（Issue #283。`main` に入った直後にも 1 回実行される）。開いたままの PR はエコシステムごとに 5 件までで、それを超える更新は、既存の PR をマージ / クローズした後の次回の実行（翌週月曜、または **Insights > Dependency graph > Dependabot** の「Check for updates」）で作られる。
 
 - **npm**（`package.json` / `yarn.lock`）: minor / patch は 1 つの PR にまとめ、メジャーはパッケージごとに個別の PR（バージョンを揃える必要がある `@tanstack/*` は、メジャーも含めて別の 1 つの PR）。公開から 3 日未満のバージョンは待つ。次の 2 つはマイナー更新でもまとめずに個別の PR にする。
   - `@supabase/ssr`: 0.x のため、マイナー更新でも認証 Cookie の形式が変わりうる。マージ前に PR のブランチをチェックアウトして `yarn install` してから `yarn dev` し、ログインと一覧表示を確認する（作業ブランチは Vercel のプレビューがビルドされない）。

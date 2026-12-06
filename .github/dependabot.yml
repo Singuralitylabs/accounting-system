@@ -42,7 +42,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
-      # A major changes the Stripe API version to one with breaking changes; CI does not exercise the webhook.
+      # A major moves the pinned Stripe API version to one with breaking changes; CI only runs against mocks.
       - dependency-name: stripe
         update-types: ["version-update:semver-major"]
     groups:
