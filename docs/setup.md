@@ -274,7 +274,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 `.github/dependabot.yml` が `main` にあるだけで有効になり（Settings の変更は不要）、Dependabot が毎週月曜 09:00 JST に更新を確認して `main` 向けに PR を作る（Issue #283。`main` に入った直後にも 1 回実行される）。開いたままの PR はエコシステムごとに 5 件までで、それを超える更新は、既存の PR をマージ / クローズした後の次回の実行（翌週月曜、または **Insights > Dependency graph > Dependabot** の「Check for updates」）で作られる。
 
 - **npm**（`package.json` / `yarn.lock`）: minor / patch は 1 つの PR にまとめ、メジャーはパッケージごとに個別の PR（バージョンを揃える必要がある `@tanstack/*` は、メジャーも含めて別の 1 つの PR）。公開から 3 日未満のバージョンは待つ。新しいメジャーが出ているパッケージはまとめた PR に入らず、メジャーの PR をマージするかクローズ（`@dependabot ignore this major version`）するまで minor / patch も来ないため、メジャーの PR は放置しない。次の 2 つはマイナー更新でもまとめずに個別の PR にする。
-  - `@supabase/ssr`: 0.x のため、マイナー更新でも認証 Cookie の形式が変わりうる。マージ前に PR の Vercel プレビュー、またはブランチをチェックアウトして `yarn install` → `yarn dev` で、ログインと一覧表示を確認する。
+  - `@supabase/ssr`: 0.x のため、マイナー更新でも認証 Cookie の形式が変わりうる。マージ前に PR のブランチをチェックアウトして `yarn install` してから `yarn dev` し、ログインと一覧表示を確認する。
   - `stripe`: SDK が固定する Stripe API のバージョンがマイナー更新でも変わる（`stripeGateway.ts` は `apiVersion` を指定していない）。Stripe の変更履歴で API バージョンの変更点を確認する。
 - **GitHub Actions**: メジャーを含めすべて 1 つの PR。`typecheck` / `test` / `build` / `db-test` は自分のワークフローファイルが変わると、`format-check` は常に PR で実行される。`release-pr.yml` / `create-release.yml` は PR では動かないため、次回のリリース時に Actions の結果を確認する。
 
@@ -283,7 +283,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 更新対象から外しているもの（必要なときに手動で更新する。一覧は `dependabot.yml` の `ignore`）:
 
 - **Supabase CLI（npm の `supabase`）**: バージョンを `package.json` / `.github/workflows/db-test.yml` / `.cursor/setup/supabase-up.sh`（`.deb` の SHA-256 含む）の 3 か所で一致させる必要があるため（上の「Supabase CLI」）。上げるときは 3 か所を同じ PR で変更する。
-- **メジャー更新のみ除外**: 一緒に移行が必要な Next.js / React / Mantine（と `@mantine/charts` が依存する Recharts）/ ESLint / TypeScript / Tailwind CSS（と対応する型・プラグイン）、CI / Vercel の Node.js に合わせる `@types/node`、破壊的変更を含む Stripe API のバージョンに変わる `stripe`（CI では検出できない）。minor / patch は対象。
+- **メジャー更新のみ除外**: 一緒に移行が必要な Next.js / React / Mantine（と `@mantine/charts` が依存する Recharts）/ ESLint / TypeScript / Tailwind CSS（と対応する型・プラグイン）、CI の Node.js（22）に合わせる `@types/node`、破壊的変更を含む Stripe API のバージョンに変わる `stripe`（CI では検出できない）。minor / patch は対象。
 
 脆弱性のある依存の修正 PR を自動で作る **Dependabot security updates** はこのファイルとは別の設定で、現在は無効（有効なのは Dependabot alerts のみ）。有効にする場合は **Settings > Advanced Security > Dependabot** で行う。設定ファイルのエラーは **Insights > Dependency graph > Dependabot** で確認できる。
 
