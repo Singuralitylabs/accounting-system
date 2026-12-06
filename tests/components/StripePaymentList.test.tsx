@@ -173,7 +173,7 @@ describe("StripePaymentList", () => {
   it("項目名の選択を解除すると URL から項目名を消し、全件に戻す", () => {
     mockSearch = `month=2026-12&item=${encodeURIComponent("月額会員")}`;
     window.history.replaceState(null, "", `/stripe-payments?${mockSearch}`);
-    const { container } = renderWithMantine(
+    renderWithMantine(
       <StripePaymentList
         month="2026-12"
         payments={payments}
@@ -181,9 +181,7 @@ describe("StripePaymentList", () => {
       />,
     );
     expect(rows()).toHaveLength(1);
-    const clear = container.querySelector(".mantine-CloseButton-root");
-    expect(clear).not.toBeNull();
-    fireEvent.click(clear!);
+    fireEvent.click(screen.getByLabelText("項目名の選択を解除"));
     expect(rows()).toHaveLength(2);
     expect(window.location.search).toBe("?month=2026-12");
   });
@@ -199,6 +197,15 @@ describe("StripePaymentList", () => {
     );
     fireEvent.click(screen.getByRole("radio", { name: "項目名別の集計" }));
     expect(rows()).toHaveLength(2);
+    // Totals match the per-item table, not the selected item alone.
+    expect(screen.getByText("この月の合計（2 件）")).toBeInTheDocument();
+    expect(window.location.search).toBe(
+      `?item=${encodeURIComponent("月額会員")}&view=items`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "前月" }));
+    expect(mockPush).toHaveBeenCalledWith(
+      `/stripe-payments?month=2026-11&item=${encodeURIComponent("月額会員")}&view=items`,
+    );
     expect(screen.getByRole("button", { name: "月額会員" })).toHaveAttribute(
       "aria-current",
       "true",
@@ -239,6 +246,21 @@ describe("StripePaymentList", () => {
     expect(window.location.search).toBe(
       `?item=${encodeURIComponent("月額会員")}`,
     );
+    expect(screen.getByLabelText("決済一覧")).toHaveFocus();
+  });
+
+  it("URL の view=items なら項目名別の集計で開く", () => {
+    mockSearch = "view=items";
+    renderWithMantine(
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "プログラミング体験会支援" }),
+    ).toBeInTheDocument();
   });
 
   it("決済が無い月はその旨を表示する", () => {

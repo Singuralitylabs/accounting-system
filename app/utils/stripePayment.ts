@@ -2,7 +2,11 @@
 
 import type { Database } from "../lib/database.types";
 import { addMonths, currentJstMonth, isMonthKey } from "./formatter";
-import { COUNTED_REFUND_STATUSES, stripePaymentName } from "./stripeAssignment";
+import {
+  COUNTED_REFUND_STATUSES,
+  STRIPE_NO_ITEM_NAME,
+  stripePaymentName,
+} from "./stripeAssignment";
 
 type Tables = Database["public"]["Tables"];
 
@@ -32,7 +36,8 @@ export const STRIPE_PAYMENT_KIND_LABELS: Record<string, string> = {
   subscription: "サブスク",
 };
 
-export const NO_ITEM_NAME_LABEL = "（項目名なし）";
+// One definition: the list column and the item filter / per-item keys must show the same label.
+export const NO_ITEM_NAME_LABEL = STRIPE_NO_ITEM_NAME;
 
 export type StripePaymentTab = "list" | "unassigned" | "assignments";
 

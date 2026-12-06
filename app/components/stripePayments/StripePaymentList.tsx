@@ -14,7 +14,7 @@ import {
   Text,
 } from "@mantine/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCurrency, formatDateTimeToJp } from "@/app/utils/formatter";
 import {
   DEFAULT_STRIPE_PAYMENT_FILTERS,
@@ -48,6 +48,9 @@ type Props = {
 };
 
 type ListView = "payments" | "items";
+
+const resolveListView = (value: string | null): ListView =>
+  value === "items" ? "items" : "payments";
 
 const VIEW_OPTIONS: { value: ListView; label: string }[] = [
   { value: "payments", label: "決済の明細" },
@@ -90,10 +93,10 @@ const SummaryTile = ({
 );
 
 // Read-only list. The month lives in the URL (?month=) so the Server Component refetches it; the
-// other filters are client-side over the month's rows. The item name is also mirrored to ?item= so it
-// survives a month change, via history.replaceState (Next.js syncs it without refetching the page).
-// It is read from useSearchParams, not a server prop: back / forward restores the cached server tree
-// of that entry, whose props predate any replaceState.
+// other filters are client-side over the month's rows. The item name and the view are also mirrored to
+// ?item= / ?view= so they survive a month change, via history.replaceState (Next.js syncs it without
+// refetching the page). They are read from useSearchParams, not server props: back / forward restores
+// the cached server tree of that entry, whose props predate any replaceState.
 const StripePaymentList = ({ month, payments, routing }: Props) => {
   const router = useRouter();
   const pathname = usePathname();
@@ -102,7 +105,17 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
     ...DEFAULT_STRIPE_PAYMENT_FILTERS,
     itemName: searchParams.get("item") ?? "",
   }));
-  const [view, setView] = useState<ListView>("payments");
+  const [view, setView] = useState<ListView>(() =>
+    resolveListView(searchParams.get("view")),
+  );
+  // Clicking an item unmounts the per-item table; move focus to the payment list it opens.
+  const paymentListRef = useRef<HTMLDivElement>(null);
+  const [focusPaymentList, setFocusPaymentList] = useState(false);
+  useEffect(() => {
+    if (!focusPaymentList) return;
+    paymentListRef.current?.focus();
+    setFocusPaymentList(false);
+  }, [focusPaymentList]);
   const [assigning, setAssigning] = useState<StripePaymentListRow | null>(null);
   const mappingIndex = useMemo(
     () => buildStripeMappingIndex(routing.mappings, routing.assignments),
@@ -113,7 +126,17 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
     () => filterStripePayments(payments, filters),
     [payments, filters],
   );
-  const summary = useMemo(() => summarizeStripePayments(filtered), [filtered]);
+  // The item filter is left out of the per-item view so every item stays listed; kind / refunded-only
+  // still apply. Its totals use the same rows so they match the table.
+  const withoutItemFilter = useMemo(
+    () => filterStripePayments(payments, { ...filters, itemName: "" }),
+    [payments, filters],
+  );
+  const summaryRows = view === "items" ? withoutItemFilter : filtered;
+  const summary = useMemo(
+    () => summarizeStripePayments(summaryRows),
+    [summaryRows],
+  );
   const itemOptions = useMemo(() => {
     const options = stripeItemNameOptions(payments);
     // Keep a selection carried over from another month visible even when this month lacks it.
@@ -121,38 +144,59 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
       ? [filters.itemName, ...options]
       : options;
   }, [payments, filters.itemName]);
-  // The item filter is left out so every item stays listed; kind / refunded-only still apply.
   const itemSummaries = useMemo(
-    () =>
-      summarizeStripePaymentsByItem(
-        filterStripePayments(payments, { ...filters, itemName: "" }),
-      ),
-    [payments, filters],
+    () => summarizeStripePaymentsByItem(withoutItemFilter),
+    [withoutItemFilter],
   );
   const isFiltered =
-    filters.itemName !== "" || filters.kind !== "all" || filters.refundedOnly;
+    (view === "payments" && filters.itemName !== "") ||
+    filters.kind !== "all" ||
+    filters.refundedOnly;
 
   const handleMonthChange = (selected: string | null) => {
     if (!selected || selected === month) return;
     const params = new URLSearchParams({ month: selected });
     if (filters.itemName !== "") params.set("item", filters.itemName);
+    if (view === "items") params.set("view", view);
     router.push(`${pathname}?${params.toString()}`);
   };
 
-  const selectItemName = (itemName: string) => {
-    setFilters((prev) => ({ ...prev, itemName }));
+  // "" / default values are removed from the URL.
+  const replaceQuery = (updates: Record<"item" | "view", string>) => {
     const params = new URLSearchParams(window.location.search);
-    if (itemName === "") {
-      params.delete("item");
-    } else {
-      params.set("item", itemName);
-    }
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value === "") {
+        params.delete(key);
+      } else {
+        params.set(key, value);
+      }
+    });
     const query = params.toString();
     window.history.replaceState(
       null,
       "",
       query ? `${pathname}?${query}` : pathname,
     );
+  };
+
+  const selectItemName = (itemName: string) => {
+    setFilters((prev) => ({ ...prev, itemName }));
+    replaceQuery({ item: itemName, view: view === "items" ? view : "" });
+  };
+
+  const changeView = (next: ListView) => {
+    setView(next);
+    replaceQuery({
+      item: filters.itemName,
+      view: next === "items" ? next : "",
+    });
+  };
+
+  const openItemPayments = (itemName: string) => {
+    setFilters((prev) => ({ ...prev, itemName }));
+    setView("payments");
+    replaceQuery({ item: itemName, view: "" });
+    setFocusPaymentList(true);
   };
 
   return (
@@ -175,6 +219,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
           searchable
           clearable
           nothingFoundMessage="該当する項目名はありません"
+          clearButtonProps={{ "aria-label": "項目名の選択を解除" }}
           className="w-80"
         />
         <div>
@@ -225,7 +270,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
       <SegmentedControl
         data={VIEW_OPTIONS}
         value={view}
-        onChange={(value) => setView(value as ListView)}
+        onChange={(value) => changeView(resolveListView(value))}
         aria-label="表示の切り替え"
         className="mb-3"
       />
@@ -275,10 +320,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                               ? "true"
                               : undefined
                           }
-                          onClick={() => {
-                            selectItemName(row.itemName);
-                            setView("payments");
-                          }}
+                          onClick={() => openItemPayments(row.itemName)}
                         >
                           {row.itemName}
                         </Anchor>
@@ -309,145 +351,162 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
             </Table.ScrollContainer>
           </>
         )
-      ) : filtered.length === 0 ? (
-        <Text c="dimmed" className="py-8 text-center">
-          {payments.length === 0
-            ? "この月の決済はありません。"
-            : "条件に合う決済はありません。"}
-        </Text>
       ) : (
-        <Table.ScrollContainer minWidth={1300}>
-          <Table
-            verticalSpacing="sm"
-            striped
-            highlightOnHover
-            className="whitespace-nowrap"
-          >
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>決済日時</Table.Th>
-                <Table.Th>顧客名</Table.Th>
-                <Table.Th>項目名</Table.Th>
-                <Table.Th>種別</Table.Th>
-                <Table.Th className="text-right">決済額</Table.Th>
-                <Table.Th className="text-right">手数料</Table.Th>
-                <Table.Th className="text-right">返金額</Table.Th>
-                <Table.Th className="text-right">差引額</Table.Th>
-                <Table.Th>状態</Table.Th>
-                <Table.Th>振り分け先</Table.Th>
-                <Table.Th>Stripe</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {filtered.map((payment) => {
-                const refunded = refundedAmount(payment);
-                const url = stripeDashboardUrl(payment);
-                const resolution = resolveStripePayment(
-                  { id: payment.id, items: payment.stripe_payment_items },
-                  mappingIndex,
-                );
-                return (
-                  <Table.Tr key={payment.id}>
-                    <Table.Td>{formatDateTimeToJp(payment.paid_at)}</Table.Td>
-                    <Table.Td>{payment.customer_name ?? "-"}</Table.Td>
-                    <Table.Td className="whitespace-normal">
-                      {itemNames(payment).map((name, index) => (
-                        <div key={index}>{name}</div>
-                      ))}
-                    </Table.Td>
-                    <Table.Td>
-                      {STRIPE_PAYMENT_KIND_LABELS[payment.kind] ?? payment.kind}
-                    </Table.Td>
-                    <Table.Td className="text-right">
-                      {formatCurrency(payment.amount)}
-                    </Table.Td>
-                    <Table.Td className="text-right">
-                      {formatCurrency(payment.fee)}
-                    </Table.Td>
-                    <Table.Td className="text-right">
-                      {refunded > 0 ? formatCurrency(refunded) : "-"}
-                    </Table.Td>
-                    <Table.Td className="text-right">
-                      {formatCurrency(netAmount(payment))}
-                    </Table.Td>
-                    <Table.Td>
-                      <Group gap={4}>
-                        {refunded >= payment.amount && payment.amount > 0 ? (
-                          <Badge color="gray" variant="light">
-                            全額返金
-                          </Badge>
-                        ) : refunded > 0 ? (
-                          <Badge color="yellow" variant="light">
-                            一部返金
-                          </Badge>
-                        ) : (
-                          <Badge color="green" variant="light">
-                            支払い済み
-                          </Badge>
-                        )}
-                        {payment.stripe_disputes.map((dispute) => (
-                          <Badge key={dispute.id} color="red" variant="light">
-                            チャージバック
-                            {DISPUTE_STATUS_LABELS[dispute.status]
-                              ? `（${DISPUTE_STATUS_LABELS[dispute.status]}）`
-                              : ""}
-                          </Badge>
-                        ))}
-                        {!payment.livemode && (
-                          <Badge color="violet" variant="outline">
-                            テスト
-                          </Badge>
-                        )}
-                      </Group>
-                    </Table.Td>
-                    <Table.Td className="whitespace-normal">
-                      <Group gap={4} wrap="nowrap">
-                        {resolution.status === "assigned" ? (
-                          <Text size="sm">
-                            {teamLabel(resolution.target.team)}
-                            {resolution.target.matterId !== null &&
-                              ` / ${resolution.target.matterTitle ?? `案件 #${resolution.target.matterId}`}`}
-                            {resolution.via === "payment" && (
-                              <Text span size="xs" c="dimmed">
-                                {" "}
-                                （個別）
-                              </Text>
-                            )}
-                          </Text>
-                        ) : (
-                          <Badge color="yellow" variant="light">
-                            未振り分け
-                          </Badge>
-                        )}
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          onClick={() => setAssigning(payment)}
-                        >
-                          個別に割り当て
-                        </Button>
-                      </Group>
-                    </Table.Td>
-                    <Table.Td>
-                      {url ? (
-                        <Anchor
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          size="sm"
-                        >
-                          開く
-                        </Anchor>
-                      ) : (
-                        "-"
-                      )}
-                    </Table.Td>
+        <div
+          ref={paymentListRef}
+          tabIndex={-1}
+          aria-label="決済一覧"
+          className="focus:outline-none"
+        >
+          {filtered.length === 0 ? (
+            <Text c="dimmed" className="py-8 text-center">
+              {payments.length === 0
+                ? "この月の決済はありません。"
+                : "条件に合う決済はありません。"}
+            </Text>
+          ) : (
+            <Table.ScrollContainer minWidth={1300}>
+              <Table
+                verticalSpacing="sm"
+                striped
+                highlightOnHover
+                className="whitespace-nowrap"
+              >
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>決済日時</Table.Th>
+                    <Table.Th>顧客名</Table.Th>
+                    <Table.Th>項目名</Table.Th>
+                    <Table.Th>種別</Table.Th>
+                    <Table.Th className="text-right">決済額</Table.Th>
+                    <Table.Th className="text-right">手数料</Table.Th>
+                    <Table.Th className="text-right">返金額</Table.Th>
+                    <Table.Th className="text-right">差引額</Table.Th>
+                    <Table.Th>状態</Table.Th>
+                    <Table.Th>振り分け先</Table.Th>
+                    <Table.Th>Stripe</Table.Th>
                   </Table.Tr>
-                );
-              })}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
+                </Table.Thead>
+                <Table.Tbody>
+                  {filtered.map((payment) => {
+                    const refunded = refundedAmount(payment);
+                    const url = stripeDashboardUrl(payment);
+                    const resolution = resolveStripePayment(
+                      { id: payment.id, items: payment.stripe_payment_items },
+                      mappingIndex,
+                    );
+                    return (
+                      <Table.Tr key={payment.id}>
+                        <Table.Td>
+                          {formatDateTimeToJp(payment.paid_at)}
+                        </Table.Td>
+                        <Table.Td>{payment.customer_name ?? "-"}</Table.Td>
+                        <Table.Td className="whitespace-normal">
+                          {itemNames(payment).map((name, index) => (
+                            <div key={index}>{name}</div>
+                          ))}
+                        </Table.Td>
+                        <Table.Td>
+                          {STRIPE_PAYMENT_KIND_LABELS[payment.kind] ??
+                            payment.kind}
+                        </Table.Td>
+                        <Table.Td className="text-right">
+                          {formatCurrency(payment.amount)}
+                        </Table.Td>
+                        <Table.Td className="text-right">
+                          {formatCurrency(payment.fee)}
+                        </Table.Td>
+                        <Table.Td className="text-right">
+                          {refunded > 0 ? formatCurrency(refunded) : "-"}
+                        </Table.Td>
+                        <Table.Td className="text-right">
+                          {formatCurrency(netAmount(payment))}
+                        </Table.Td>
+                        <Table.Td>
+                          <Group gap={4}>
+                            {refunded >= payment.amount &&
+                            payment.amount > 0 ? (
+                              <Badge color="gray" variant="light">
+                                全額返金
+                              </Badge>
+                            ) : refunded > 0 ? (
+                              <Badge color="yellow" variant="light">
+                                一部返金
+                              </Badge>
+                            ) : (
+                              <Badge color="green" variant="light">
+                                支払い済み
+                              </Badge>
+                            )}
+                            {payment.stripe_disputes.map((dispute) => (
+                              <Badge
+                                key={dispute.id}
+                                color="red"
+                                variant="light"
+                              >
+                                チャージバック
+                                {DISPUTE_STATUS_LABELS[dispute.status]
+                                  ? `（${DISPUTE_STATUS_LABELS[dispute.status]}）`
+                                  : ""}
+                              </Badge>
+                            ))}
+                            {!payment.livemode && (
+                              <Badge color="violet" variant="outline">
+                                テスト
+                              </Badge>
+                            )}
+                          </Group>
+                        </Table.Td>
+                        <Table.Td className="whitespace-normal">
+                          <Group gap={4} wrap="nowrap">
+                            {resolution.status === "assigned" ? (
+                              <Text size="sm">
+                                {teamLabel(resolution.target.team)}
+                                {resolution.target.matterId !== null &&
+                                  ` / ${resolution.target.matterTitle ?? `案件 #${resolution.target.matterId}`}`}
+                                {resolution.via === "payment" && (
+                                  <Text span size="xs" c="dimmed">
+                                    {" "}
+                                    （個別）
+                                  </Text>
+                                )}
+                              </Text>
+                            ) : (
+                              <Badge color="yellow" variant="light">
+                                未振り分け
+                              </Badge>
+                            )}
+                            <Button
+                              size="compact-xs"
+                              variant="subtle"
+                              onClick={() => setAssigning(payment)}
+                            >
+                              個別に割り当て
+                            </Button>
+                          </Group>
+                        </Table.Td>
+                        <Table.Td>
+                          {url ? (
+                            <Anchor
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              size="sm"
+                            >
+                              開く
+                            </Anchor>
+                          ) : (
+                            "-"
+                          )}
+                        </Table.Td>
+                      </Table.Tr>
+                    );
+                  })}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          )}
+        </div>
       )}
 
       {assigning && (
