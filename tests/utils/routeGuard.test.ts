@@ -396,6 +396,11 @@ describe("classifyPath（public / protected / restricted）", () => {
       route: "/extra-entries",
       allowed: ["accounting", "admin"],
     });
+    expect(classifyPath("/external-payments")).toEqual({
+      kind: "restricted",
+      route: "/external-payments",
+      allowed: ["accounting", "admin"],
+    });
     expect(classifyPath("/stripe-payments")).toEqual({
       kind: "restricted",
       route: "/stripe-payments",

@@ -35,7 +35,7 @@ const MobileHeader: FC<Props> = ({
         <GiHamburgerMenu size="1.5rem" />
       </button>
       {isMenuOpen && (
-        <div className="absolute right-0 top-8 z-[15] w-32 bg-gray-700 text-right">
+        <div className="absolute right-0 top-8 z-[15] w-40 bg-gray-700 text-right">
           {!hideNav &&
             visibleNavItems(profile?.class, profile?.is_teamleader).map(
               (item) => (
