@@ -165,7 +165,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 // Cards on the /external-payments hub, one per service.
-const EXTERNAL_PAYMENT_ITEMS: NavItem[] = [
+export const EXTERNAL_PAYMENT_ITEMS: NavItem[] = [
   {
     href: "/stripe-payments",
     label: "Stripe 決済",

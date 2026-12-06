@@ -14,6 +14,7 @@ import {
   isProfileClass,
   visibleNavItems,
   visibleExternalPaymentItems,
+  EXTERNAL_PAYMENT_ITEMS,
   ROUTE_PERMISSIONS,
   AUTH_ONLY_ROUTES,
   isAuthOnlyPath,
@@ -287,10 +288,16 @@ describe("visibleExternalPaymentItems", () => {
 
   it("外部決済サービスを開けるロールは、一覧のどのサービスも開ける", () => {
     const hubRoles = ROUTE_PERMISSIONS["/external-payments"];
-    for (const item of visibleExternalPaymentItems("admin", true)) {
+    expect(EXTERNAL_PAYMENT_ITEMS.length).toBeGreaterThan(0);
+    for (const item of EXTERNAL_PAYMENT_ITEMS) {
       expect(ROUTE_PERMISSIONS[item.href]).toEqual(
         expect.arrayContaining(hubRoles),
       );
+    }
+  });
+
+  it("すべてのサービスにカード用の説明文がある", () => {
+    for (const item of EXTERNAL_PAYMENT_ITEMS) {
       expect(item.description.length).toBeGreaterThan(0);
     }
   });
