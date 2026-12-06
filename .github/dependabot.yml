@@ -47,6 +47,7 @@ updates:
         update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
+        patterns: ["*"]
         update-types: ["minor", "patch"]
         # Own PRs so they get a manual check: @supabase/ssr is 0.x (a "minor" may change the auth cookie format,
         # see CLAUDE.md) and stripe minors also move the pinned Stripe API version.
