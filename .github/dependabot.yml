@@ -1,22 +1,21 @@
-# Dependabot version updates. Operating notes (exclusions and why) live in docs/setup.md "依存パッケージの自動更新（Dependabot）".
+# Dependabot version updates. Exclusions and their reasons: docs/setup.md "依存パッケージの自動更新（Dependabot）".
+# PRs target the default branch (main); release is reached only via main.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    # release is reached only via main (docs/release.md); never open update PRs against release.
-    target-branch: main
     schedule:
       interval: weekly
       day: monday
       time: "09:00"
       timezone: Asia/Tokyo
-    open-pull-requests-limit: 5
+    # Skip releases younger than this so a freshly published (possibly broken or malicious) version isn't picked up.
+    cooldown:
+      default-days: 3
     ignore:
-      # The CLI version is pinned in three places (package.json, .github/workflows/db-test.yml,
-      # .cursor/setup/supabase-up.sh incl. the .deb SHA-256); bumping only package.json makes CI and local drift.
+      # Pinned in three places that must move together.
       - dependency-name: supabase
-      # These majors need a coordinated migration (Next 15 needs React 19, Mantine/ESLint/Tailwind majors break config),
-      # so a lone bump PR would only fail CI. Upgrade them by hand.
+      # Majors that need a coordinated manual migration.
       - dependency-name: next
         update-types: ["version-update:semver-major"]
       - dependency-name: eslint-config-next
@@ -35,18 +34,23 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: eslint
         update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
       - dependency-name: tailwindcss
         update-types: ["version-update:semver-major"]
-      # Must follow the Node.js major used by CI / Vercel, not the latest.
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # A major changes the Stripe API version the webhook talks to, which CI does not exercise.
+      - dependency-name: stripe
         update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
+        # 0.x: a "minor" bump may break the auth cookie format (see CLAUDE.md), so keep it in its own PR.
+        exclude-patterns: ["@supabase/ssr"]
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: main
     schedule:
       interval: weekly
       day: monday

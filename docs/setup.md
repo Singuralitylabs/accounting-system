@@ -271,14 +271,19 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 
 ## 依存パッケージの自動更新（Dependabot）
 
-`.github/dependabot.yml` により、Dependabot が毎週月曜 09:00 JST に npm（`package.json` / `yarn.lock`）と GitHub Actions の更新を確認し、`main` 向けに PR を作る（Issue #283）。minor / patch はエコシステムごとに 1 つの PR にまとめ、メジャー更新はパッケージごとに個別の PR になる。マージ前に CI がすべて通ることを確認し、メジャー更新は変更履歴（破壊的変更）も確認する。
+`.github/dependabot.yml` が `main` にあるだけで有効になり（Settings の変更は不要）、Dependabot が毎週月曜 09:00 JST に更新を確認して `main` 向けに PR を作る（Issue #283）。
 
-更新対象から外しているもの（手動で更新する）:
+- **npm**（`package.json` / `yarn.lock`）: minor / patch は 1 つの PR にまとめ、メジャーはパッケージごとに個別の PR。公開から 3 日未満のバージョンは待つ。`@supabase/ssr` は 0.x でマイナー更新でも認証 Cookie の形式が変わりうるため、まとめずに個別の PR にする（マージ前にログインと一覧表示を確認する）。
+- **GitHub Actions**: メジャーを含めすべて 1 つの PR。`typecheck` / `test` / `build` は自分のワークフローファイルが変わると実行されるが、`release-pr.yml` / `create-release.yml` / `supabase-keepalive.yml` は PR では動かないため、次回のリリース時・定期実行時に Actions の結果を確認する。
 
-- **Supabase CLI（npm の `supabase`）**: バージョンを `package.json` / `.github/workflows/db-test.yml` / `.cursor/setup/supabase-up.sh`（`.deb` の SHA-256 含む）の 3 か所で一致させる必要があるため（上の「Supabase CLI」）。脆弱性対応の自動 PR も作られないので、上げるときは 3 か所を同じ PR で変更する。
-- **一緒に移行が必要なフレームワーク系のメジャー更新**（Next.js / React / Mantine / ESLint / Tailwind CSS と、それに対応する型・プラグイン）と `@types/node` のメジャー更新（CI / Vercel の Node.js のメジャーに合わせる）。minor / patch は対象。
+マージ前に CI がすべて通ることを確認し、メジャー更新は変更履歴（破壊的変更）も確認する。
 
-脆弱性のある依存を検知したときに修正 PR を作る **Dependabot security updates** はこのファイルとは別設定で、**Settings > Advanced Security > Dependabot** で有効にする（Dependabot alerts も同じ画面）。設定ファイルのエラーは **Insights > Dependency graph > Dependabot** で確認できる。
+更新対象から外しているもの（必要なときに手動で更新する。一覧は `dependabot.yml` の `ignore`）:
+
+- **Supabase CLI（npm の `supabase`）**: バージョンを `package.json` / `.github/workflows/db-test.yml` / `.cursor/setup/supabase-up.sh`（`.deb` の SHA-256 含む）の 3 か所で一致させる必要があるため（上の「Supabase CLI」）。上げるときは 3 か所を同じ PR で変更する。
+- **メジャー更新のみ除外**: 一緒に移行が必要な Next.js / React / Mantine / ESLint / TypeScript / Tailwind CSS（と対応する型・プラグイン）、CI / Vercel の Node.js に合わせる `@types/node`、Stripe API のバージョンが変わる `stripe`（CI では検出できない）。minor / patch は対象。
+
+脆弱性のある依存の修正 PR を自動で作る **Dependabot security updates** はこのファイルとは別の設定で、現在は無効（有効なのは Dependabot alerts のみ）。有効にする場合は **Settings > Advanced Security > Dependabot** で行う。設定ファイルのエラーは **Insights > Dependency graph > Dependabot** で確認できる。
 
 ---
 
