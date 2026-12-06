@@ -7,7 +7,7 @@ import { LoadingSpinner } from "../components/LoadingSpinner";
 import { resolveStripePaymentTab } from "../utils/stripePayment";
 
 type Props = {
-  searchParams?: { month?: string; tab?: string };
+  searchParams?: { month?: string; tab?: string; item?: string };
 };
 
 const StripePaymentsPage = ({ searchParams }: Props) => {
@@ -29,7 +29,11 @@ const StripePaymentsPage = ({ searchParams }: Props) => {
         key={`${tab}:${searchParams?.month ?? ""}`}
         fallback={<LoadingSpinner />}
       >
-        <DynamicStripePayments tab={tab} monthParam={searchParams?.month} />
+        <DynamicStripePayments
+          tab={tab}
+          monthParam={searchParams?.month}
+          itemParam={searchParams?.item}
+        />
       </Suspense>
     </main>
   );

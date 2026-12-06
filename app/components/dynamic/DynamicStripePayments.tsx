@@ -14,12 +14,14 @@ import StripeRoutingTable from "../stripePayments/StripeRoutingTable";
 type Props = {
   tab?: StripePaymentTab;
   monthParam?: string;
+  itemParam?: string;
 };
 
 // Failures throw to app/stripe-payments/error.tsx: an empty list would read as "no payments".
 const DynamicStripePayments = async ({
   tab = "list",
   monthParam,
+  itemParam,
 }: Props = {}) => {
   if (tab === "unassigned") {
     const [payments, routing] = await Promise.all([
@@ -62,6 +64,7 @@ const DynamicStripePayments = async ({
       month={month}
       payments={paymentList}
       routing={routing.data}
+      initialItemName={typeof itemParam === "string" ? itemParam : ""}
     />
   );
 };
