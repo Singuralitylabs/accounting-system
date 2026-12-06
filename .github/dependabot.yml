@@ -51,6 +51,10 @@ updates:
         # Own PRs so they get a manual check: @supabase/ssr is 0.x (a "minor" may change the auth cookie format,
         # see CLAUDE.md) and stripe minors also move the pinned Stripe API version.
         exclude-patterns: ["@supabase/ssr", "stripe"]
+      # The query core and devtools must share a major; a lone bump leaves them mismatched.
+      tanstack-major:
+        patterns: ["@tanstack/*"]
+        update-types: ["major"]
 
   - package-ecosystem: github-actions
     directory: /
