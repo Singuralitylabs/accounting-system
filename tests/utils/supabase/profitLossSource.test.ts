@@ -4,6 +4,18 @@ import type { PostgrestError } from "@supabase/supabase-js";
 vi.mock("@/app/utils/supabase/clients", () => ({
   createServerSupabase: vi.fn(),
 }));
+// The paused flag is a constant; the tests cover both settings through this getter.
+const stripeFlag = vi.hoisted(() => ({ enabled: true }));
+vi.mock("@/app/utils/stripeAssignment", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/app/utils/stripeAssignment")>();
+  return {
+    ...actual,
+    get STRIPE_ROUTING_ENABLED() {
+      return stripeFlag.enabled;
+    },
+  };
+});
 
 import {
   ID_CHUNK_SIZE,
@@ -874,6 +886,28 @@ describe("fetchLiveSourceRows の Stripe 決済の取得", () => {
     expect(rows?.stripe.payments).toHaveLength(1);
     expect(rows?.stripe.payments[0]).toMatchObject({ id: 1, amount: 11000, fee: 396 });
     expect(rows?.stripe.mappings).toEqual(stripeTables().stripe_item_mappings);
+  });
+
+  it("振り分けを停止中は Stripe を読まず、Stripe の行を空で返す", async () => {
+    stripeFlag.enabled = false;
+    try {
+      const { calls } = fakeSupabase(stripeTables());
+      const rows = await fetchLiveSourceRows({
+        startMonth: "2026-07",
+        endMonth: "2026-08",
+      });
+      expect(calls.some((call) => call.method === "rpc")).toBe(false);
+      expect(calls.some((call) => call.table.startsWith("stripe_"))).toBe(
+        false,
+      );
+      expect(rows?.stripe).toEqual({
+        payments: [],
+        mappings: [],
+        assignments: [],
+      });
+    } finally {
+      stripeFlag.enabled = true;
+    }
   });
 
   it("Stripe 決済の取得に失敗したら null を返す", async () => {

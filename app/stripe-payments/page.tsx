@@ -4,7 +4,10 @@ import { Suspense } from "react";
 import DynamicStripePayments from "../components/dynamic/DynamicStripePayments";
 import StripePaymentTabs from "../components/stripePayments/StripePaymentTabs";
 import { LoadingSpinner } from "../components/LoadingSpinner";
-import { resolveStripePaymentTab } from "../utils/stripePayment";
+import {
+  STRIPE_PAYMENT_TABS,
+  resolveStripePaymentTab,
+} from "../utils/stripePayment";
 
 type Props = {
   searchParams?: { month?: string; tab?: string };
@@ -23,7 +26,7 @@ const StripePaymentsPage = ({ searchParams }: Props) => {
         </Link>
       </div>
       <PageTitle title="Stripe 決済" className="px-4 pt-2" />
-      <StripePaymentTabs tab={tab} />
+      {STRIPE_PAYMENT_TABS.length > 1 && <StripePaymentTabs tab={tab} />}
       {/* key: re-suspend on tab / month change so the spinner shows while the next view loads. */}
       <Suspense
         key={`${tab}:${searchParams?.month ?? ""}`}

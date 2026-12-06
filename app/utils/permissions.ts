@@ -169,7 +169,7 @@ export const EXTERNAL_PAYMENT_ITEMS: NavItem[] = [
   {
     href: "/stripe-payments",
     label: "Stripe 決済",
-    description: "Stripe で受けた決済を確認し、チームに振り分けます",
+    description: "Stripe で受けた決済を確認します",
   },
 ];
 

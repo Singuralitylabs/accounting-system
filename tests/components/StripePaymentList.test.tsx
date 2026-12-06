@@ -193,4 +193,17 @@ describe("StripePaymentList", () => {
       }),
     );
   });
+  it("振り分けの情報を渡さないときは振り分け先の列と個別の割り当てを出さない", () => {
+    renderWithMantine(
+      <StripePaymentList month="2026-12" payments={payments} />,
+    );
+    expect(rows()).toHaveLength(2);
+    expect(
+      screen.queryByRole("columnheader", { name: "振り分け先" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "個別に割り当て" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("未振り分け")).not.toBeInTheDocument();
+  });
 });

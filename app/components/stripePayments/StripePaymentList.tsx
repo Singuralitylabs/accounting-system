@@ -42,7 +42,8 @@ import StripeAssignmentModal from "./StripeAssignmentModal";
 type Props = {
   month: string; // "YYYY-MM" (JST)
   payments: StripePaymentListRow[];
-  routing: StripeRoutingData;
+  // Omitted while routing is paused: no assignment column or action.
+  routing?: StripeRoutingData;
 };
 
 const KIND_OPTIONS: { value: StripePaymentKindFilter; label: string }[] = [
@@ -90,7 +91,11 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
   );
   const [assigning, setAssigning] = useState<StripePaymentListRow | null>(null);
   const mappingIndex = useMemo(
-    () => buildStripeMappingIndex(routing.mappings, routing.assignments),
+    () =>
+      buildStripeMappingIndex(
+        routing?.mappings ?? [],
+        routing?.assignments ?? [],
+      ),
     [routing],
   );
 
@@ -200,7 +205,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                 <Table.Th className="text-right">返金額</Table.Th>
                 <Table.Th className="text-right">差引額</Table.Th>
                 <Table.Th>状態</Table.Th>
-                <Table.Th>振り分け先</Table.Th>
+                {routing && <Table.Th>振り分け先</Table.Th>}
                 <Table.Th>Stripe</Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -266,32 +271,34 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                         )}
                       </Group>
                     </Table.Td>
-                    <Table.Td className="whitespace-normal">
-                      <Group gap={4} wrap="nowrap">
-                        {resolution.status === "assigned" ? (
-                          <Text size="sm">
-                            {teamLabel(resolution.target.team)}
-                            {resolution.via === "payment" && (
-                              <Text span size="xs" c="dimmed">
-                                {" "}
-                                （個別）
-                              </Text>
-                            )}
-                          </Text>
-                        ) : (
-                          <Badge color="yellow" variant="light">
-                            未振り分け
-                          </Badge>
-                        )}
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          onClick={() => setAssigning(payment)}
-                        >
-                          個別に割り当て
-                        </Button>
-                      </Group>
-                    </Table.Td>
+                    {routing && (
+                      <Table.Td className="whitespace-normal">
+                        <Group gap={4} wrap="nowrap">
+                          {resolution.status === "assigned" ? (
+                            <Text size="sm">
+                              {teamLabel(resolution.target.team)}
+                              {resolution.via === "payment" && (
+                                <Text span size="xs" c="dimmed">
+                                  {" "}
+                                  （個別）
+                                </Text>
+                              )}
+                            </Text>
+                          ) : (
+                            <Badge color="yellow" variant="light">
+                              未振り分け
+                            </Badge>
+                          )}
+                          <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            onClick={() => setAssigning(payment)}
+                          >
+                            個別に割り当て
+                          </Button>
+                        </Group>
+                      </Table.Td>
+                    )}
                     <Table.Td>
                       {url ? (
                         <Anchor

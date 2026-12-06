@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  STRIPE_PAYMENT_TABS,
+  resolveStripePaymentTab,
   DEFAULT_STRIPE_PAYMENT_FILTERS,
   filterStripePayments,
   itemNames,
@@ -188,5 +190,14 @@ describe("stripeDashboardUrl", () => {
         }),
       ),
     ).toBe("https://dashboard.stripe.com/invoices/in_1");
+  });
+});
+
+describe("STRIPE_PAYMENT_TABS / resolveStripePaymentTab（振り分けを停止中）", () => {
+  it("決済一覧タブだけを出し、振り分けのタブの指定は決済一覧として扱う", () => {
+    expect(STRIPE_PAYMENT_TABS.map((tab) => tab.value)).toEqual(["list"]);
+    expect(resolveStripePaymentTab("unassigned")).toBe("list");
+    expect(resolveStripePaymentTab("assignments")).toBe("list");
+    expect(resolveStripePaymentTab(undefined)).toBe("list");
   });
 });
