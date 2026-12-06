@@ -38,12 +38,13 @@ export const createStripeGateway = (
       .listLineItems(sessionId, { limit: 100, expand: ["data.price.product"] })
       .autoPagingToArray({ limit: 10000 }),
 
+  // Only a payment-mode session owns its PaymentIntent. The list also returns the subscription-mode
+  // session whose first invoice was paid by this PaymentIntent; that payment belongs to the invoice.
   findCheckoutSessionIdByPaymentIntent: async (paymentIntentId) => {
-    const { data } = await stripe.checkout.sessions.list({
-      payment_intent: paymentIntentId,
-      limit: 1,
-    });
-    return data[0]?.id ?? null;
+    const sessions = await stripe.checkout.sessions
+      .list({ payment_intent: paymentIntentId, limit: 100 })
+      .autoPagingToArray({ limit: 1000 });
+    return sessions.find((session) => session.mode === "payment")?.id ?? null;
   },
 
   retrieveInvoice: (id) => stripe.invoices.retrieve(id),
