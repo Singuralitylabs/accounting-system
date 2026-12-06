@@ -5,8 +5,9 @@
 // Invariants:
 // - Idempotent: every write is an upsert keyed by a Stripe id, so redelivered or reordered events
 //   converge to the same rows.
-// - One payment is stored once, under the object that owns its PaymentIntent: a Checkout Session
-//   first (a Checkout with invoice creation also produces a paid invoice), else an invoice, else the
+// - One payment is stored once, under the object that owns its PaymentIntent: a payment-mode Checkout
+//   Session first (a Checkout with invoice creation also produces a paid invoice; a subscription-mode
+//   session is not an owner, its payments are invoices), else an invoice, else the
 //   bare PaymentIntent. Every entry point resolves the owner the same way, so payment_intent.succeeded,
 //   invoice.paid and checkout.session.completed for one payment all land on the same row.
 
