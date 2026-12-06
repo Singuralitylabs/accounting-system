@@ -37,7 +37,7 @@ const payment = (
   items: items.map((item, index) => ({ line_no: index, ...item })),
 });
 
-const routing = { mappings: [], assignments: [], matters: [] };
+const routing = { mappings: [], assignments: [] };
 
 describe("StripeUnassignedList", () => {
   it("未登録の商品と個別の割り当てが必要な決済を分けて表示する", () => {
@@ -106,8 +106,7 @@ describe("StripeUnassignedList", () => {
     });
   });
 
-  it("案件を選ぶとチームは案件のチームになる", async () => {
-    saveStripeItemMapping.mockClear().mockResolvedValue({});
+  it("案件の選択欄は表示しない（チームのみで振り分ける）", async () => {
     renderWithMantine(
       <StripeUnassignedList
         payments={[
@@ -115,25 +114,13 @@ describe("StripeUnassignedList", () => {
             { product_id: "prod_1", price_id: null, name: "体験会" },
           ]),
         ]}
-        routing={{
-          ...routing,
-          matters: [{ id: 5, title: "体験会案件", team: "広報" }],
-        }}
+        routing={routing}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "振り分け表に登録" }));
-    fireEvent.click(await screen.findByRole("textbox", { name: /案件/ }));
-    const option = await vi.waitFor(() => {
-      const el = document.querySelector('[role="option"][value="5"]');
-      if (!el) throw new Error("option not found");
-      return el as HTMLElement;
-    });
-    fireEvent.click(option);
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(saveStripeItemMapping).toHaveBeenCalledWith(
-        expect.objectContaining({ team: "広報", matterId: 5 }),
-      ),
-    );
+    expect(
+      await screen.findByRole("textbox", { name: "チーム" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /案件/ })).toBeNull();
   });
 });

@@ -19,7 +19,7 @@ vi.mock("@/app/utils/supabase/stripeAssignments", () => ({
   saveStripePaymentAssignment: vi.fn(),
 }));
 
-const routing = { mappings: [], assignments: [], matters: [] };
+const routing = { mappings: [], assignments: [] };
 
 const item = (paymentId: number, name: string, amount: number) => ({
   id: paymentId,

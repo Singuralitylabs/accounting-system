@@ -187,7 +187,7 @@ Stripe 決済をチーム・案件に振り分け、損益計算書に計上す�
 
 - `stripe_item_mappings`: 商品 ID（`price_id` が NULL なら商品のすべての価格）→ チーム（必須）・案件（任意）。商品単位の行は商品ごとに 1 つ、価格単位の行は価格ごとに 1 つ（部分 UNIQUE）。`item_name` は登録時の項目名で表示用。
 - `stripe_payment_assignments`: 決済 1 件単位の割り当て（`payment_id` が主キー、決済の削除で CASCADE）。振り分け表で解決できない決済と例外用。
-- 両表とも `matter_id` は matters への FK（`ON DELETE SET NULL`）で、案件を削除してもチームの振り分けは残る。案件のチームを変えると、トリガー `sync_stripe_routing_team`（SECURITY DEFINER。案件の所有者は両表に書き込めないため）がその案件を指定した行の `team` を案件のチームに合わせる（案件の削除後も変更後のチームが残るように）。`stripe_payment_items` は再送のたびに全置換され行 ID が安定しないため、明細ではなく商品・価格 ID と決済 ID に紐づける。
+- 両表とも `matter_id` は matters への FK（`ON DELETE SET NULL`）。現在の画面からは案件を設定しない（`docs/specification.md` 4.21.4。列は再開に備えて残す）。案件を削除してもチームの振り分けは残る。案件のチームを変えると、トリガー `sync_stripe_routing_team`（SECURITY DEFINER。案件の所有者は両表に書き込めないため）がその案件を指定した行の `team` を案件のチームに合わせる（案件の削除後も変更後のチームが残るように）。`stripe_payment_items` は再送のたびに全置換され行 ID が安定しないため、明細ではなく商品・価格 ID と決済 ID に紐づける。
 - 損益計算書は振り分けを変えると過去の月にも遡って変わる。確定済みの月は確定明細（3.16）から表示し、振り分けの変更は確定後の変更として検知する（3.17）。
 
 ## 4. 列挙型

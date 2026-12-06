@@ -271,8 +271,6 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                         {resolution.status === "assigned" ? (
                           <Text size="sm">
                             {teamLabel(resolution.target.team)}
-                            {resolution.target.matterId !== null &&
-                              ` / ${resolution.target.matterTitle ?? `案件 #${resolution.target.matterId}`}`}
                             {resolution.via === "payment" && (
                               <Text span size="xs" c="dimmed">
                                 {" "}
@@ -324,13 +322,13 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
           title="決済を個別に割り当て"
           description={`${formatDateTimeToJp(assigning.paid_at)} の決済（${formatCurrency(assigning.amount)}）の振り分け先を選んでください。振り分け表より優先し、この決済だけに適用されます。解除は「振り分け表」タブから行えます。`}
           initial={mappingIndex.byPayment.get(assigning.id)}
-          matters={routing.matters}
           successMessage="決済を割り当てました。"
           onSave={(value) =>
             saveStripePaymentAssignment({
               paymentId: assigning.id,
               team: value.team,
-              matterId: value.matterId,
+              // Saving clears a stored matter: matter linking is not offered in the UI.
+              matterId: null,
             })
           }
         />
