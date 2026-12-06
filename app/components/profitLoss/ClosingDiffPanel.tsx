@@ -69,7 +69,9 @@ const diffNote = (diff: ClosingDiff): string | null => {
       case "deleted":
         return "削除された";
       case "stripe_excluded":
-        return "未振り分けに戻った、または返金が取り消された";
+        return STRIPE_ROUTING_ENABLED
+          ? "未振り分けに戻った、または返金が取り消された"
+          : "Stripe 決済の計上を停止中";
       default:
         return null;
     }
