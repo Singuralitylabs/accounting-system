@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import NavigationHub from "../components/NavigationHub";
 import PageTitle from "../components/PageTitle";
 import { visibleExternalPaymentItems } from "../utils/permissions";
@@ -12,10 +13,12 @@ const ExternalPaymentsPage = async () => {
     profileInfo.class,
     profileInfo.is_teamleader,
   );
+  // Middleware trusts the JWT role, which can lag a demotion by up to ~1 hour; deny like middleware does.
+  if (items.length === 0) redirect("/");
 
   return (
     <main className="px-4 pb-12 pt-6">
-      <PageTitle title="外部決済サービス" />
+      <PageTitle title="外部決済サービス" className="mx-auto max-w-5xl" />
       <NavigationHub items={items} />
     </main>
   );
