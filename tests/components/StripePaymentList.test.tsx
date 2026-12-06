@@ -246,7 +246,7 @@ describe("StripePaymentList", () => {
     expect(window.location.search).toBe(
       `?item=${encodeURIComponent("月額会員")}`,
     );
-    expect(screen.getByLabelText("決済一覧")).toHaveFocus();
+    expect(screen.getByRole("region", { name: "決済一覧" })).toHaveFocus();
   });
 
   it("URL の view=items なら項目名別の集計で開く", () => {

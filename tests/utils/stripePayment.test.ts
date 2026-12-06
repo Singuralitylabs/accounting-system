@@ -230,11 +230,11 @@ describe("stripeItemNameOptions", () => {
   it("重複を除いて並べる", () => {
     expect(
       stripeItemNameOptions([
-        payment({ stripe_payment_items: [itemRow("月額会員")] }),
-        payment({ stripe_payment_items: [itemRow("体験会")] }),
-        payment({ stripe_payment_items: [itemRow("月額会員")] }),
+        payment({ stripe_payment_items: [itemRow("B 会員")] }),
+        payment({ stripe_payment_items: [itemRow("A 体験会")] }),
+        payment({ stripe_payment_items: [itemRow("B 会員")] }),
       ]),
-    ).toEqual(["体験会", "月額会員"].sort((a, b) => a.localeCompare(b, "ja")));
+    ).toEqual(["A 体験会", "B 会員"]);
   });
 });
 

@@ -108,6 +108,17 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
   const [view, setView] = useState<ListView>(() =>
     resolveListView(searchParams.get("view")),
   );
+  // Follow the URL when history moves between entries that share the Suspense key (no remount).
+  const itemParam = searchParams.get("item") ?? "";
+  const viewParam = resolveListView(searchParams.get("view"));
+  useEffect(() => {
+    setFilters((prev) =>
+      prev.itemName === itemParam ? prev : { ...prev, itemName: itemParam },
+    );
+  }, [itemParam]);
+  useEffect(() => {
+    setView(viewParam);
+  }, [viewParam]);
   // Clicking an item unmounts the per-item table; move focus to the payment list it opens.
   const paymentListRef = useRef<HTMLDivElement>(null);
   const [focusPaymentList, setFocusPaymentList] = useState(false);
@@ -355,6 +366,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
         <div
           ref={paymentListRef}
           tabIndex={-1}
+          role="region"
           aria-label="決済一覧"
           className="focus:outline-none"
         >
