@@ -12,6 +12,7 @@ import {
   diffKindLabel,
   toDiffSelection,
 } from "@/app/utils/profitLossDiff";
+import { STRIPE_ROUTING_ENABLED } from "@/app/utils/stripeAssignment";
 import { confirmAction } from "@/app/utils/confirmAction";
 import { notifyError, notifySuccess, toErrorMessage } from "@/app/utils/notify";
 import {
@@ -378,14 +379,17 @@ const ClosingDiffPanel = ({ report, loadingMatterId, onShowMatter }: Props) => {
                 )}
                 <Table.Td>
                   {isStripeDiff(diff) ? (
-                    <Button
-                      size="xs"
-                      variant="light"
-                      component={Link}
-                      href="/stripe-payments?tab=assignments"
-                    >
-                      振り分けを表示
-                    </Button>
+                    // The routing tabs are hidden while paused, so the link would land on the list.
+                    STRIPE_ROUTING_ENABLED && (
+                      <Button
+                        size="xs"
+                        variant="light"
+                        component={Link}
+                        href="/stripe-payments?tab=assignments"
+                      >
+                        振り分けを表示
+                      </Button>
+                    )
                   ) : (
                     <Button
                       size="xs"
@@ -420,8 +424,10 @@ const ClosingDiffPanel = ({ report, loadingMatterId, onShowMatter }: Props) => {
           className="mb-2"
         >
           <Text size="sm" className="mb-2">
-            確定後に案件または Stripe
-            決済の振り分けが変更されました。損益計算書（確定値）にはまだ反映されていません。反映する変更、または見送る変更を選んでください。
+            {STRIPE_ROUTING_ENABLED
+              ? "確定後に案件または Stripe 決済の振り分けが変更されました。"
+              : "確定後に案件が変更されました。"}
+            損益計算書（確定値）にはまだ反映されていません。反映する変更、または見送る変更を選んでください。
           </Text>
           {diffTable(diffs.pending, selected, setSelected, false)}
           {selectedDiffs.length > 0 && (

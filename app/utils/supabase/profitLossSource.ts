@@ -137,32 +137,32 @@ export const fetchLiveSourceRows = async (
   const stripePaymentQuery = !STRIPE_ROUTING_ENABLED
     ? noStripeRows
     : fetchAllPages((afterId, limit) =>
-    supabase
-      .rpc("get_stripe_pl_payments", { p_start: stripeStart, p_end: stripeEnd })
-      .gt("id", afterId)
-      .order("id", { ascending: true })
-      .limit(limit),
-  );
+        supabase
+          .rpc("get_stripe_pl_payments", { p_start: stripeStart, p_end: stripeEnd })
+          .gt("id", afterId)
+          .order("id", { ascending: true })
+          .limit(limit),
+      );
   const stripeMappingQuery = !STRIPE_ROUTING_ENABLED
     ? noStripeRows
     : fetchAllPages((afterId, limit) =>
-    supabase
-      .from("stripe_item_mappings")
-      .select("id, product_id, price_id, team, matter_id, matters(title, team)")
-      .gt("id", afterId)
-      .order("id", { ascending: true })
-      .limit(limit),
-  );
+        supabase
+          .from("stripe_item_mappings")
+          .select("id, product_id, price_id, team, matter_id, matters(title, team)")
+          .gt("id", afterId)
+          .order("id", { ascending: true })
+          .limit(limit),
+      );
   const stripeAssignmentQuery = !STRIPE_ROUTING_ENABLED
     ? noStripeRows
     : fetchAllPages((afterId, limit) =>
-    supabase
-      .from("stripe_payment_assignments")
-      .select("id:payment_id, payment_id, team, matter_id, matters(title, team)")
-      .gt("payment_id", afterId)
-      .order("payment_id", { ascending: true })
-      .limit(limit),
-  );
+        supabase
+          .from("stripe_payment_assignments")
+          .select("id:payment_id, payment_id, team, matter_id, matters(title, team)")
+          .gt("payment_id", afterId)
+          .order("payment_id", { ascending: true })
+          .limit(limit),
+      );
 
   const [
     businessResult,
