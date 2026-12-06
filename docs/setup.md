@@ -276,7 +276,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 - **npm**（`package.json` / `yarn.lock`）: minor / patch は 1 つの PR にまとめ、メジャーはパッケージごとに個別の PR。公開から 3 日未満のバージョンは待つ。次の 2 つはマイナー更新でもまとめずに個別の PR にする。
   - `@supabase/ssr`: 0.x のため、マイナー更新でも認証 Cookie の形式が変わりうる。マージ前に PR のブランチをローカルで `yarn dev` し、ログインと一覧表示を確認する（作業ブランチは Vercel のプレビューがビルドされない）。
   - `stripe`: SDK が固定する Stripe API のバージョンがマイナー更新でも変わる（`stripeGateway.ts` は `apiVersion` を指定していない）。Stripe の変更履歴で API バージョンの変更点を確認する。
-- **GitHub Actions**: メジャーを含めすべて 1 つの PR。`typecheck` / `test` / `build` は自分のワークフローファイルが変わると実行されるが、`release-pr.yml` / `create-release.yml` / `supabase-keepalive.yml` は PR では動かないため、次回のリリース時・定期実行時に Actions の結果を確認する。
+- **GitHub Actions**: メジャーを含めすべて 1 つの PR。`typecheck` / `test` / `build` / `db-test` は自分のワークフローファイルが変わると、`format-check` は常に PR で実行される。`release-pr.yml` / `create-release.yml` は PR では動かないため、次回のリリース時に Actions の結果を確認する。
 
 マージ前に CI がすべて通ることを確認し、メジャー更新は変更履歴（破壊的変更）も確認する。
 
