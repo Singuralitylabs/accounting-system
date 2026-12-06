@@ -4,6 +4,8 @@ import type { Database } from "../lib/database.types";
 import { addMonths, currentJstMonth, isMonthKey } from "./formatter";
 import {
   COUNTED_REFUND_STATUSES,
+  STRIPE_NO_ITEM_NAME,
+  stripePaymentName,
   STRIPE_ROUTING_ENABLED,
 } from "./stripeAssignment";
 
@@ -18,6 +20,7 @@ export type StripePaymentListRow = Tables["stripe_payments"]["Row"] & {
 export type StripePaymentKindFilter = "all" | "one_time" | "subscription";
 
 export type StripePaymentFilters = {
+  // Exact item name (see paymentItemName); "" = all.
   itemName: string;
   kind: StripePaymentKindFilter;
   refundedOnly: boolean;
@@ -34,7 +37,8 @@ export const STRIPE_PAYMENT_KIND_LABELS: Record<string, string> = {
   subscription: "サブスク",
 };
 
-export const NO_ITEM_NAME_LABEL = "（項目名なし）";
+// One definition: the list column and the item filter / per-item keys must show the same label.
+export const NO_ITEM_NAME_LABEL = STRIPE_NO_ITEM_NAME;
 
 export type StripePaymentTab = "list" | "unassigned" | "assignments";
 
@@ -86,23 +90,32 @@ export const itemNames = (payment: StripePaymentListRow): string[] => {
   return names.length > 0 ? names : [NO_ITEM_NAME_LABEL];
 };
 
+// Grouping / filter key: the same name the profit and loss statement uses ("A / B" for a payment with
+// several lines), so per-item totals add up to the month total without splitting fees or refunds.
+export const paymentItemName = (payment: StripePaymentListRow): string =>
+  stripePaymentName(payment.stripe_payment_items);
+
+export const stripeItemNameOptions = (
+  payments: StripePaymentListRow[],
+): string[] =>
+  Array.from(new Set(payments.map(paymentItemName))).sort((a, b) =>
+    a.localeCompare(b, "ja"),
+  );
+
 export const filterStripePayments = (
   payments: StripePaymentListRow[],
   filters: StripePaymentFilters,
-): StripePaymentListRow[] => {
-  const keyword = filters.itemName.trim().toLowerCase();
-  return payments.filter((payment) => {
+): StripePaymentListRow[] =>
+  payments.filter((payment) => {
     if (filters.kind !== "all" && payment.kind !== filters.kind) return false;
     if (filters.refundedOnly && refundedAmount(payment) === 0) return false;
     if (
-      keyword &&
-      !itemNames(payment).some((name) => name.toLowerCase().includes(keyword))
-    ) {
+      filters.itemName !== "" &&
+      paymentItemName(payment) !== filters.itemName
+    )
       return false;
-    }
     return true;
   });
-};
 
 export type StripePaymentSummary = {
   count: number;
@@ -128,6 +141,25 @@ export const summarizeStripePayments = (
     }),
     { count: 0, amount: 0, fee: 0, refunded: 0, net: 0, unknownFeeCount: 0 },
   );
+
+export type StripeItemSummary = StripePaymentSummary & { itemName: string };
+
+// Per item name, largest amount first.
+export const summarizeStripePaymentsByItem = (
+  payments: StripePaymentListRow[],
+): StripeItemSummary[] => {
+  const groups = new Map<string, StripePaymentListRow[]>();
+  payments.forEach((payment) => {
+    const name = paymentItemName(payment);
+    groups.set(name, [...(groups.get(name) ?? []), payment]);
+  });
+  return Array.from(groups, ([itemName, rows]) => ({
+    itemName,
+    ...summarizeStripePayments(rows),
+  })).sort(
+    (a, b) => b.amount - a.amount || a.itemName.localeCompare(b.itemName, "ja"),
+  );
+};
 
 // Link to the payment in the Stripe dashboard (test mode lives under /test).
 export const stripeDashboardUrl = (

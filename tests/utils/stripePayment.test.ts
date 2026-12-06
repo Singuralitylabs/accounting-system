@@ -10,8 +10,11 @@ import {
   NO_ITEM_NAME_LABEL,
   refundedAmount,
   resolveStripePaymentMonth,
+  paymentItemName,
   stripeDashboardUrl,
+  stripeItemNameOptions,
   summarizeStripePayments,
+  summarizeStripePaymentsByItem,
   type StripePaymentListRow,
 } from "@/app/utils/stripePayment";
 
@@ -131,12 +134,20 @@ describe("filterStripePayments", () => {
     }),
   ];
 
-  it("項目名の部分一致で絞り込む", () => {
-    const result = filterStripePayments(list, {
-      ...DEFAULT_STRIPE_PAYMENT_FILTERS,
-      itemName: "体験会",
-    });
-    expect(result.map((p) => p.id)).toEqual([1]);
+  it("選んだ項目名と完全一致する決済だけに絞り込む", () => {
+    const itemName = paymentItemName(list[0]);
+    expect(
+      filterStripePayments(list, {
+        ...DEFAULT_STRIPE_PAYMENT_FILTERS,
+        itemName,
+      }).map((p) => p.id),
+    ).toEqual([list[0].id]);
+    expect(
+      filterStripePayments(list, {
+        ...DEFAULT_STRIPE_PAYMENT_FILTERS,
+        itemName: itemName.slice(0, 2),
+      }),
+    ).toEqual([]);
   });
 
   it("種別と返金ありで絞り込む", () => {
@@ -190,6 +201,92 @@ describe("stripeDashboardUrl", () => {
         }),
       ),
     ).toBe("https://dashboard.stripe.com/invoices/in_1");
+  });
+});
+
+const itemRow = (name: string, lineNo = 0) => ({
+  id: lineNo + 1,
+  payment_id: 1,
+  line_no: lineNo,
+  product_id: null,
+  price_id: null,
+  name,
+  quantity: 1,
+  amount: 1000,
+});
+
+describe("paymentItemName", () => {
+  it("複数明細は明細順に「 / 」でつなぎ、明細が無ければ「項目名なし」にする", () => {
+    expect(
+      paymentItemName(
+        payment({ stripe_payment_items: [itemRow("B", 1), itemRow("A", 0)] }),
+      ),
+    ).toBe("A / B");
+    expect(paymentItemName(payment({ stripe_payment_items: [] }))).toBe(
+      NO_ITEM_NAME_LABEL,
+    );
+  });
+});
+
+describe("stripeItemNameOptions", () => {
+  it("重複を除いて並べる", () => {
+    expect(
+      stripeItemNameOptions([
+        payment({ stripe_payment_items: [itemRow("B 会員")] }),
+        payment({ stripe_payment_items: [itemRow("A 体験会")] }),
+        payment({ stripe_payment_items: [itemRow("B 会員")] }),
+      ]),
+    ).toEqual(["A 体験会", "B 会員"]);
+  });
+});
+
+describe("summarizeStripePaymentsByItem", () => {
+  it("項目名ごとに合計し、決済額の大きい順に並べる（合計は全体の合計と一致する）", () => {
+    const list = [
+      payment({
+        amount: 3000,
+        fee: 100,
+        stripe_payment_items: [itemRow("月額会員")],
+      }),
+      payment({
+        amount: 5000,
+        fee: null,
+        stripe_payment_items: [itemRow("体験会")],
+        stripe_refunds: [refundRow(1000)],
+      }),
+      payment({
+        amount: 3000,
+        fee: 100,
+        stripe_payment_items: [itemRow("月額会員")],
+      }),
+    ];
+    const result = summarizeStripePaymentsByItem(list);
+    expect(result).toEqual([
+      {
+        itemName: "月額会員",
+        count: 2,
+        amount: 6000,
+        fee: 200,
+        refunded: 0,
+        net: 5800,
+        unknownFeeCount: 0,
+      },
+      {
+        itemName: "体験会",
+        count: 1,
+        amount: 5000,
+        fee: 0,
+        refunded: 1000,
+        net: 4000,
+        unknownFeeCount: 1,
+      },
+    ]);
+    const total = summarizeStripePayments(list);
+    expect(result.reduce((sum, row) => sum + row.net, 0)).toBe(total.net);
+  });
+
+  it("決済が無ければ空配列を返す", () => {
+    expect(summarizeStripePaymentsByItem([])).toEqual([]);
   });
 });
 

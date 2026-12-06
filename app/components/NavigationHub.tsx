@@ -1,9 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import {
   FaChartLine,
   FaCog,
-  FaCreditCard,
   FaFileInvoiceDollar,
   FaRegIdCard,
   FaWallet,
@@ -15,8 +15,13 @@ const NAV_ICONS: Record<string, IconType> = {
   "/profit-loss": FaChartLine,
   "/budget-declarations": FaFileInvoiceDollar,
   "/external-payments": FaWallet,
-  "/stripe-payments": FaCreditCard,
   "/dashboard": FaCog,
+};
+
+// Brand icons replace the whole tile. Stripe brand guidelines: use the official asset unmodified
+// (public/stripe-icon.svg is Stripe's own icon as published on stripe.com).
+const BRAND_ICONS: Record<string, string> = {
+  "/stripe-payments": "/stripe-icon.svg",
 };
 
 type Props = {
@@ -28,6 +33,7 @@ const NavigationHub = ({ items }: Props) => {
     <div className="mx-auto grid max-w-5xl gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => {
         const Icon = NAV_ICONS[item.href] ?? FaRegIdCard;
+        const brandIcon = BRAND_ICONS[item.href];
         return (
           <Link
             key={item.href}
@@ -35,9 +41,19 @@ const NavigationHub = ({ items }: Props) => {
             className="block rounded-lg border border-gray-200 bg-white p-6 shadow-sm transition-shadow hover:border-gray-400 hover:shadow-md"
           >
             <div className="flex items-start gap-4">
-              <div className="shrink-0 rounded-lg bg-gray-800 p-3 text-white">
-                <Icon size="1.5rem" aria-hidden />
-              </div>
+              {brandIcon ? (
+                <Image
+                  src={brandIcon}
+                  alt=""
+                  width={48}
+                  height={48}
+                  className="h-12 w-12 shrink-0"
+                />
+              ) : (
+                <div className="shrink-0 rounded-lg bg-gray-800 p-3 text-white">
+                  <Icon size="1.5rem" aria-hidden />
+                </div>
+              )}
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
                   {item.label}
