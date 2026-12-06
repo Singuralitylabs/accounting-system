@@ -11,6 +11,7 @@ on:
       - ".eslintrc.json"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/typecheck.yml"
   pull_request:
     paths:
       - "app/**"
@@ -19,6 +20,7 @@ on:
       - ".eslintrc.json"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/typecheck.yml"
   workflow_dispatch:
   # Reused by the release-PR quality gate (release-pr.yml).
   workflow_call:

@@ -10,6 +10,7 @@ on:
       - "tsconfig.json"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/build.yml"
   pull_request:
     paths:
       - "app/**"
@@ -18,6 +19,7 @@ on:
       - "tsconfig.json"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
   # Reused by the release-PR quality gate (release-pr.yml).
   workflow_call:

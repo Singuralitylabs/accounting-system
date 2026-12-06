@@ -1,0 +1,68 @@
+# Dependabot version updates. Exclusions and their reasons: docs/setup.md "依存パッケージの自動更新（Dependabot）".
+# PRs target the default branch (main); release is reached only via main.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    # Skip releases younger than this so a freshly published (possibly broken or malicious) version isn't picked up.
+    cooldown:
+      default-days: 3
+    ignore:
+      # Pinned in three places that must move together.
+      - dependency-name: supabase
+      # Majors that need a coordinated manual migration.
+      - dependency-name: next
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint-config-next
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@next/bundle-analyzer"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@mantine/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: recharts
+        update-types: ["version-update:semver-major"]
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # A major moves the pinned Stripe API version to one with breaking changes; CI only runs against mocks.
+      - dependency-name: stripe
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+        # Own PRs so they get a manual check: @supabase/ssr is 0.x (a "minor" may change the auth cookie format,
+        # see CLAUDE.md) and stripe minors also move the pinned Stripe API version.
+        exclude-patterns: ["@supabase/ssr", "stripe", "@tanstack/*"]
+      # The query core and devtools must share a version; keep every update of the pair in one PR.
+      tanstack:
+        patterns: ["@tanstack/*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      github-actions:
+        patterns: ["*"]
