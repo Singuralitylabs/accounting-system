@@ -13,7 +13,7 @@ import {
   Table,
   Text,
 } from "@mantine/core";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { formatCurrency, formatDateTimeToJp } from "@/app/utils/formatter";
 import {
@@ -45,7 +45,6 @@ type Props = {
   month: string; // "YYYY-MM" (JST)
   payments: StripePaymentListRow[];
   routing: StripeRoutingData;
-  initialItemName?: string; // ?item=
 };
 
 type ListView = "payments" | "items";
@@ -93,18 +92,16 @@ const SummaryTile = ({
 // Read-only list. The month lives in the URL (?month=) so the Server Component refetches it; the
 // other filters are client-side over the month's rows. The item name is also mirrored to ?item= so it
 // survives a month change, via history.replaceState (Next.js syncs it without refetching the page).
-const StripePaymentList = ({
-  month,
-  payments,
-  routing,
-  initialItemName = "",
-}: Props) => {
+// It is read from useSearchParams, not a server prop: back / forward restores the cached server tree
+// of that entry, whose props predate any replaceState.
+const StripePaymentList = ({ month, payments, routing }: Props) => {
   const router = useRouter();
   const pathname = usePathname();
-  const [filters, setFilters] = useState<StripePaymentFilters>({
+  const searchParams = useSearchParams();
+  const [filters, setFilters] = useState<StripePaymentFilters>(() => ({
     ...DEFAULT_STRIPE_PAYMENT_FILTERS,
-    itemName: initialItemName,
-  });
+    itemName: searchParams.get("item") ?? "",
+  }));
   const [view, setView] = useState<ListView>("payments");
   const [assigning, setAssigning] = useState<StripePaymentListRow | null>(null);
   const mappingIndex = useMemo(
@@ -229,6 +226,7 @@ const StripePaymentList = ({
         data={VIEW_OPTIONS}
         value={view}
         onChange={(value) => setView(value as ListView)}
+        aria-label="表示の切り替え"
         className="mb-3"
       />
 
@@ -272,6 +270,11 @@ const StripePaymentList = ({
                           type="button"
                           size="sm"
                           className="text-left"
+                          aria-current={
+                            row.itemName === filters.itemName
+                              ? "true"
+                              : undefined
+                          }
                           onClick={() => {
                             selectItemName(row.itemName);
                             setView("payments");

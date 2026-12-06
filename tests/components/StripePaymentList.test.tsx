@@ -11,9 +11,11 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
+let mockSearch = "";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
   usePathname: () => "/stripe-payments",
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 vi.mock("@/app/utils/supabase/stripeAssignments", () => ({
   saveStripePaymentAssignment: vi.fn(),
@@ -90,6 +92,7 @@ const rows = () => screen.getAllByRole("row").slice(1);
 describe("StripePaymentList", () => {
   beforeEach(() => {
     mockPush.mockClear();
+    mockSearch = "";
     window.history.replaceState(null, "", "/stripe-payments");
   });
 
@@ -131,12 +134,12 @@ describe("StripePaymentList", () => {
   });
 
   it("URL の項目名で絞り込んだ状態で開き、月を変えても項目名を引き継ぐ", () => {
+    mockSearch = `item=${encodeURIComponent("プログラミング体験会支援")}`;
     renderWithMantine(
       <StripePaymentList
         month="2026-12"
         payments={payments}
         routing={routing}
-        initialItemName="プログラミング体験会支援"
       />,
     );
     expect(rows()).toHaveLength(1);
@@ -147,6 +150,67 @@ describe("StripePaymentList", () => {
     expect(mockPush).toHaveBeenCalledWith(
       `/stripe-payments?month=2026-11&item=${encodeURIComponent("プログラミング体験会支援")}`,
     );
+  });
+
+  it("URL の項目名がその月に無くても選択肢に残し、該当なしを表示する", () => {
+    mockSearch = `item=${encodeURIComponent("先月だけの項目")}`;
+    renderWithMantine(
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "項目名" })).toHaveValue(
+      "先月だけの項目",
+    );
+    expect(
+      screen.getByText("条件に合う決済はありません。"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("絞り込み結果の合計（0 件）")).toBeInTheDocument();
+  });
+
+  it("項目名の選択を解除すると URL から項目名を消し、全件に戻す", () => {
+    mockSearch = `month=2026-12&item=${encodeURIComponent("月額会員")}`;
+    window.history.replaceState(null, "", `/stripe-payments?${mockSearch}`);
+    const { container } = renderWithMantine(
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
+    );
+    expect(rows()).toHaveLength(1);
+    const clear = container.querySelector(".mantine-CloseButton-root");
+    expect(clear).not.toBeNull();
+    fireEvent.click(clear!);
+    expect(rows()).toHaveLength(2);
+    expect(window.location.search).toBe("?month=2026-12");
+  });
+
+  it("項目名別の集計は種別の絞り込みを反映し、項目名の絞り込みは反映せず選択中を示す", () => {
+    mockSearch = `item=${encodeURIComponent("月額会員")}`;
+    renderWithMantine(
+      <StripePaymentList
+        month="2026-12"
+        payments={payments}
+        routing={routing}
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "項目名別の集計" }));
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "月額会員" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(
+      screen.getByRole("button", { name: "プログラミング体験会支援" }),
+    ).not.toHaveAttribute("aria-current");
+    fireEvent.click(screen.getByRole("radio", { name: "単発" }));
+    expect(rows()).toHaveLength(1);
+    expect(
+      within(rows()[0]).getByText("プログラミング体験会支援"),
+    ).toBeInTheDocument();
   });
 
   it("項目名別の集計を表示し、項目名を選ぶとその項目の明細に切り替える", () => {
@@ -172,6 +236,9 @@ describe("StripePaymentList", () => {
     );
     expect(rows()).toHaveLength(1);
     expect(within(rows()[0]).getByText("鈴木 一郎")).toBeInTheDocument();
+    expect(window.location.search).toBe(
+      `?item=${encodeURIComponent("月額会員")}`,
+    );
   });
 
   it("決済が無い月はその旨を表示する", () => {

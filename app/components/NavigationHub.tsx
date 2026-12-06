@@ -47,7 +47,7 @@ const NavigationHub = ({ items }: Props) => {
                   alt=""
                   width={48}
                   height={48}
-                  className="h-12 w-12 shrink-0 rounded-lg"
+                  className="h-12 w-12 shrink-0"
                 />
               ) : (
                 <div className="shrink-0 rounded-lg bg-gray-800 p-3 text-white">
