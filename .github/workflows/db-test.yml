@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          # Pinned to the devDependency version (package.json): newer CLIs reject this config.toml
-          # (`inbucket` was replaced by `local_smtp`).
-          version: 2.115.0
+          # Keep in sync with the "supabase" devDependency in package.json (and .cursor/setup/supabase-up.sh):
+          # a CLI release can reject supabase/config.toml, so CI must not drift from local.
+          version: 3.5.0
       # Migrations and tests use auth.users, so start the local stack including Auth (applies supabase/migrations).
       - name: Start local Supabase
         run: supabase start

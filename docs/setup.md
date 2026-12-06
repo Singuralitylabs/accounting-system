@@ -13,11 +13,13 @@ yarn install
 
 ### Supabase CLI
 
-CLI は `package.json` の devDependencies にバージョン固定済み（グローバルインストール不要）。直接叩くときは `yarn supabase <サブコマンド>` を使う（以降の `supabase ...` も同様に読み替える）。
+CLI は `package.json` の devDependencies にバージョン固定済み（グローバルインストール不要）。直接叩くときは `yarn supabase <サブコマンド>` を使う（以降の `supabase ...` も同様に読み替える）。グローバルに別バージョンの CLI を入れている場合も、このリポジトリでは `yarn supabase` / `npx supabase` で固定版を使う（新しい CLI が `supabase/config.toml` を読めなくなることがあるため）。
 
-ただし `--db-url` に接続文字列を渡すとき（本番 DB を直接指定する場合など）は `yarn` 経由にしないこと。yarn v1 はコマンド行をそのまま表示するため、URL 中のパスワードがログに出る。`npx supabase ...` を使い、パスワードは URL に入れず `PGPASSWORD` で渡す（`docs/release.md` の「読み取り専用ロール」。Issue #195）。
+CLI 3 では、DB を対象にするコマンド（`db push` / `db pull` / `db dump` / `migration list` / `gen types` など）は **既定でローカル** を対象にする。リモートはリンク済みプロジェクトなら `--remote`、それ以外は `--remote=<project-ref または接続文字列>` で指定する（`--remote=` の `=` は省略しない）。これらのコマンドの CLI 2 のフラグ `--linked` / `--db-url` / `--project-id` / `--local` は非推奨（CLI 4 で削除予定。`supabase stop --project-id` は別物で引き続き使える）。特に `supabase db push` を `--remote` なしで実行してもローカルに適用されるだけで、本番には何も起きない。
 
-Cloud Agent 向けの `.cursor/setup/supabase-up.sh`（`SUPABASE_CLI_VERSION`）とはバージョンを一致させる。このスクリプトは起動時に、下の「環境変数の設定」と同じ 8 変数だけの `.env.local` を書く。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `SLACK_WEBHOOK_URL` / `CRON_SECRET` / `PROJECT_ID` は、空でないシェル環境変数、既存の `.env.local`、既定値の順で埋める。`CRON_SECRET` がどちらにも無いときは推測できない値を生成する（固定の既定文字列は書かない）。
+ただし `--remote=` に接続文字列を渡すとき（本番 DB を直接指定する場合など）は `yarn` 経由にしないこと。yarn v1 はコマンド行をそのまま表示するため、URL 中のパスワードがログに出る。`npx supabase ...` を使い、パスワードは URL に入れず `PGPASSWORD` で渡す（`docs/release.md` の「読み取り専用ロール」。Issue #195）。
+
+Cloud Agent 向けの `.cursor/setup/supabase-up.sh`（`SUPABASE_CLI_VERSION` と `.deb` の SHA-256）と CI の `.github/workflows/db-test.yml`（`setup-cli` の `version`）とはバージョンを一致させる。このスクリプトは起動時に、下の「環境変数の設定」と同じ 8 変数だけの `.env.local` を書く。`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `SLACK_WEBHOOK_URL` / `CRON_SECRET` / `PROJECT_ID` は、空でないシェル環境変数、既存の `.env.local`、既定値の順で埋める。`CRON_SECRET` がどちらにも無いときは推測できない値を生成する（固定の既定文字列は書かない）。
 
 ---
 
@@ -100,7 +102,7 @@ STRIPE_WEBHOOK_SECRET=whsec_xxx
 
 次の名前は `.env.local` に書かない: `NEXT_PUBLIC_ENV`（未使用）、`SUPABASE_URL`（アプリは参照しない。keep-alive ジョブ内の環境変数名で、Secret 名は `KEEPALIVE_SUPABASE_URL_DEV` / `_PROD`）、`LOCAL_DB_URL`（未使用）、`VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL`（Vercel が本番ランタイムに注入。申告ページ URL の組み立て用）、`ANALYZE`（`ANALYZE=true yarn build` のときだけバンドル分析）。
 
-`config.toml` の `env(...)` は、Supabase CLI 2.115 が ①CLI を起動したシェルの環境変数、②ファイル（`supabase/` ディレクトリ → プロジェクトルートの順に、`.env.development.local`、`.env.local`、`.env.development`、`.env`）の順で解決する。通常はルートの `.env.local` に書いて `yarn supabase start` すればよい。シェルや `supabase/.env.local` に空でない値が残っているとルートの `.env.local` は使われない。どちらにも値が無いと置換されず、認証コンテナのクライアント ID が文字列 `env(GOOGLE_CLIENT_ID)` のままになる（警告は出ない）。起動後に次で確認する。
+`config.toml` の `env(...)` は、Supabase CLI 3.5 では ①CLI を起動したシェルの環境変数、②プロジェクトルートのファイル（`.env.development.local`、`.env.local`、`.env.development`、`.env` の順）、③`supabase/` ディレクトリの同じ 4 ファイルの順で解決する（ルートの `.env.local` が `.env` と `supabase/.env.local` より優先されることは `supabase start` で確認済み）。通常はルートの `.env.local` に書いて `yarn supabase start` すればよい。シェルに変数が定義されていると、**空文字でも** ファイルの値は使われない（`export GOOGLE_CLIENT_ID=` のような空の定義が残っていないか注意）。どこにも値が無いと置換されず、認証コンテナのクライアント ID が文字列 `env(GOOGLE_CLIENT_ID)` のままになる（警告は出ない）。起動後に次で確認する。
 
 ```bash
 docker exec supabase_auth_accounting-system printenv GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID
@@ -113,6 +115,8 @@ docker exec supabase_auth_accounting-system printenv GOTRUE_EXTERNAL_GOOGLE_CLIE
 ```bash
 yarn supabase start
 ```
+
+CLI のバージョンを上げた後（`package.json` の `supabase` が変わった後）は、`yarn install` してから `yarn supabase stop` → `yarn supabase start` でスタックを作り直す（コンテナのイメージが変わるため）。起動に失敗する場合は `yarn supabase stop --no-backup` でローカルのデータボリュームごと消してから `yarn supabase start` する（ローカルで作ったデータは消える。スキーマは `supabase/migrations/` から再適用される）。
 
 起動後、`yarn supabase status` の Pretty 表示で `.env.local` の 3 つを書き換える: Project URL → `NEXT_PUBLIC_SUPABASE_URL`、Publishable → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`、Secret → `SUPABASE_SECRET_KEY`。`-o env` では `PUBLISHABLE_KEY` / `SECRET_KEY` に当たる。レガシーの JWT 形式キー（`ANON_KEY` / `SERVICE_ROLE_KEY`）は使わない（ホスト版では 2026 年末で廃止）。キーの値はドキュメントに書かない。
 
@@ -130,7 +134,7 @@ yarn dev   # http://localhost:3000
 
 ### 開発用エンドポイント
 
-Studio `http://127.0.0.1:54323` / API `http://127.0.0.1:54321` / PostgreSQL `postgresql://postgres:postgres@127.0.0.1:54322/postgres` / Inbucket（メール）`http://127.0.0.1:54324`。ログは `docker logs supabase_db_accounting-system` / `supabase_auth_accounting-system`（`supabase logs` は CLI 2.115 に無い）。DB バックアップは `pg_dump`。
+Studio `http://127.0.0.1:54323` / API `http://127.0.0.1:54321` / PostgreSQL `postgresql://postgres:postgres@127.0.0.1:54322/postgres` / Mailpit（メール）`http://127.0.0.1:54324`。ログは `docker logs supabase_db_accounting-system` / `supabase_auth_accounting-system`（CLI 3 の `supabase logs` はローカルでは experimental のスタック（`[experimental] stack = true`）でしか使えず、このリポジトリは従来のスタックのまま）。DB バックアップは `pg_dump`。
 
 ログインできるのは `@future-tech-association.org` のみ。判定は `app/utils/constants.ts` の `isAllowedEmailDomain`、強制は `app/auth/callback/route.ts`（ログインボタン側のチェックは UX 用で、そこだけ変えてもコールバックが拒否する）。
 
@@ -143,11 +147,11 @@ Studio `http://127.0.0.1:54323` / API `http://127.0.0.1:54321` / PostgreSQL `pos
 ### ローカル → クラウド
 
 ```bash
-supabase db dump --local -f schema.sql             # スキーマのみ（既定）
-supabase db dump --local --data-only -f data.sql   # データのみ
+supabase db dump -f schema.sql               # スキーマのみ（既定）
+supabase db dump --data-only -f data.sql     # データのみ
 ```
 
-`--local` を付けないとリンク済みリモートをダンプしようとし、未リンクだと `Cannot find project ref` で失敗する。
+CLI 3 の `db dump` は既定でローカルをダンプする。リモートをダンプするときだけ `--remote` を付ける。
 
 **ホスト版への切り替え**: `.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY` は **3 つセットで** 切り替える（一部だけだと、ブラウザ用クライアントと cron ルートが別プロジェクトを向く）。ホスト版を使う間はローカルの 3 行をコメントアウトし、戻すときは逆にする。`PROJECT_ID` は接続先と独立。切り替え後は dev サーバを再起動する。
 
@@ -159,7 +163,7 @@ supabase db dump --local --data-only -f data.sql   # データのみ
 
 ```bash
 supabase link --project-ref [your-project-id]
-supabase db push
+supabase db push --remote
 psql "postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres" < data.sql   # 接続 URI は Connect ダイアログの値
 ```
 
@@ -169,9 +173,9 @@ psql "postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgre
 
 ```bash
 supabase link --project-ref <project-ref>
-supabase db pull      # リモートのスキーマを新しいマイグレーションとして保存（行データは含まない）
+supabase db pull --remote   # リモートのスキーマを新しいマイグレーションとして保存（行データは含まない）
 supabase db reset
-supabase db dump --linked --data-only -f data.sql   # 行データが必要な場合
+supabase db dump --remote --data-only -f data.sql   # 行データが必要な場合
 ```
 
 `.env.local` をローカルの値に戻したら dev サーバを再起動する。
@@ -267,7 +271,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 
 ## 本番リリース
 
-手順は [`docs/release.md`](./release.md)。本番 DB へのマイグレーション適用（`supabase db push`）は手動で行う（ワークフローは実行しない）。
+手順は [`docs/release.md`](./release.md)。本番 DB へのマイグレーション適用（`supabase db push --remote`）は手動で行う（ワークフローは実行しない）。
 
 ---
 

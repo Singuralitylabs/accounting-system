@@ -177,17 +177,17 @@ Stripe の決済を閲覧するための取り込み先（migration 47。仕様�
 
 - `stripe_payments`: 1 決済 = 1 行。`(source_type, source_id)` が UNIQUE で、単発決済は Checkout Session、サブスク・請求書払いは Invoice、どちらにも紐づかない決済は PaymentIntent の ID をキーにする（`payment_intent.succeeded` は Checkout・請求書の決済でも届くため、取り込み側で所属先を引いてから保存し、二重計上を防ぐ）。`payment_intent_id` は部分 UNIQUE で、同じ決済が別の所属先で二重に入ると保存が失敗する（取り込み側の所属先解決の不具合を黙って二重計上しないための保険）。`fee` の NULL は「未確定」で 0 円とは区別する（請求書は支払いが複数あれば合計）。`amount` は Stripe 経由の支払額で、請求書の Stripe 外の支払分は含めない。顧客情報は `customer_name` と `customer_id` だけ（メール等は意図的に保存しない）。`currency` は CHECK で `jpy` に限定。
 - 保存は `upsert_stripe_payment(p_payment, p_items)`（SECURITY INVOKER、service role のみ EXECUTE）で、決済の upsert と明細の全置換を 1 トランザクションで行う。再送で `fee` / `customer_name` などが NULL のときは既存値を残す。
-- `stripe_payment_items`: 決済の明細。商品・価格 ID でチーム・案件に振り分ける（3.20）。Checkout の明細は割引・税込後の額だが、請求書の明細は割引前・外税抜きの額のため、明細の合計は決済額と一致しないことがある（損益計算書は明細を按分せず、決済額を 1 つの振り分け先に計上する）。毎回全置換するので明細の行 ID は安定しない（明細に別テーブルから FK を張るときは見直す）。
+- `stripe_payment_items`: 決済の明細。商品・価格 ID でチームに振り分ける（3.20）。Checkout の明細は割引・税込後の額だが、請求書の明細は割引前・外税抜きの額のため、明細の合計は決済額と一致しないことがある（損益計算書は明細を按分せず、決済額を 1 つの振り分け先に計上する）。毎回全置換するので明細の行 ID は安定しない（明細に別テーブルから FK を張るときは見直す）。
 - `stripe_refunds` / `stripe_disputes`: Stripe の返金・チャージバック ID が主キー。元の決済が未登録なら、取り込み側が先に決済を取り込んでから保存する（到着順に依存しない）。
 - `stripe_events`: 受信したイベント ID と処理結果（processed / ignored / failed）。processed / ignored の再送は何もしない。ペイロードは個人情報を含みうるため保存しない。
 
 ### 3.20 Stripe 決済の振り分け（stripe_item_mappings / stripe_payment_assignments）
 
-Stripe 決済をチーム・案件に振り分け、損益計算書に計上するための表（migration 48。仕様は `docs/specification.md` 4.21.4 / 4.16.2）。振り分けの解決（決済単位 → 価格単位 → 商品単位。明細がすべて同じ振り分け先のときだけ）は TypeScript（`app/utils/stripeAssignment.ts`）で行い、SQL に持たない。
+Stripe 決済をチームに振り分け、損益計算書に計上するための表（migration 48。仕様は `docs/specification.md` 4.21.4 / 4.16.2）。振り分けの解決（決済単位 → 価格単位 → 商品単位。明細がすべて同じ振り分け先のときだけ）は TypeScript（`app/utils/stripeAssignment.ts`）で行い、SQL に持たない。
 
 - `stripe_item_mappings`: 商品 ID（`price_id` が NULL なら商品のすべての価格）→ チーム（必須）・案件（任意）。商品単位の行は商品ごとに 1 つ、価格単位の行は価格ごとに 1 つ（部分 UNIQUE）。`item_name` は登録時の項目名で表示用。
 - `stripe_payment_assignments`: 決済 1 件単位の割り当て（`payment_id` が主キー、決済の削除で CASCADE）。振り分け表で解決できない決済と例外用。
-- 両表とも `matter_id` は matters への FK（`ON DELETE SET NULL`）で、案件を削除してもチームの振り分けは残る。案件のチームを変えると、トリガー `sync_stripe_routing_team`（SECURITY DEFINER。案件の所有者は両表に書き込めないため）がその案件を指定した行の `team` を案件のチームに合わせる（案件の削除後も変更後のチームが残るように）。`stripe_payment_items` は再送のたびに全置換され行 ID が安定しないため、明細ではなく商品・価格 ID と決済 ID に紐づける。
+- 両表とも `matter_id` は matters への FK（`ON DELETE SET NULL`）。現在の画面からは案件を設定しない（`docs/specification.md` 4.21.4。列は再開に備えて残す）。案件を削除してもチームの振り分けは残る。案件のチームを変えると、トリガー `sync_stripe_routing_team`（SECURITY DEFINER。案件の所有者は両表に書き込めないため）がその案件を指定した行の `team` を案件のチームに合わせる（案件の削除後も変更後のチームが残るように）。`stripe_payment_items` は再送のたびに全置換され行 ID が安定しないため、明細ではなく商品・価格 ID と決済 ID に紐づける。
 - 損益計算書は振り分けを変えると過去の月にも遡って変わる。確定済みの月は確定明細（3.16）から表示し、振り分けの変更は確定後の変更として検知する（3.17）。
 
 ## 4. 列挙型

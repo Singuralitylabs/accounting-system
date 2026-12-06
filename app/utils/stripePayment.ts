@@ -6,6 +6,7 @@ import {
   COUNTED_REFUND_STATUSES,
   STRIPE_NO_ITEM_NAME,
   stripePaymentName,
+  STRIPE_ROUTING_ENABLED,
 } from "./stripeAssignment";
 
 type Tables = Database["public"]["Tables"];
@@ -41,12 +42,15 @@ export const NO_ITEM_NAME_LABEL = STRIPE_NO_ITEM_NAME;
 
 export type StripePaymentTab = "list" | "unassigned" | "assignments";
 
-export const STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] =
-  [
-    { value: "list", label: "決済一覧" },
-    { value: "unassigned", label: "未振り分け" },
-    { value: "assignments", label: "振り分け表" },
-  ];
+const ALL_STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] = [
+  { value: "list", label: "決済一覧" },
+  { value: "unassigned", label: "未振り分け" },
+  { value: "assignments", label: "振り分け表" },
+];
+
+export const STRIPE_PAYMENT_TABS = STRIPE_ROUTING_ENABLED
+  ? ALL_STRIPE_PAYMENT_TABS
+  : ALL_STRIPE_PAYMENT_TABS.filter((tab) => tab.value === "list");
 
 export const resolveStripePaymentTab = (
   tabParam: string | null | undefined,

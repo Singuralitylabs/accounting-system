@@ -24,11 +24,6 @@ type Props = {
   routing: StripeRoutingData;
 };
 
-const matterText = (
-  matterId: number | null,
-  title: string | null | undefined,
-) => (matterId === null ? "-" : `#${matterId} ${title ?? ""}`);
-
 // The mapping table and per-payment assignments, with edit / delete.
 const StripeRoutingTable = ({ routing }: Props) => {
   const router = useRouter();
@@ -77,7 +72,7 @@ const StripeRoutingTable = ({ routing }: Props) => {
     <div>
       <Text size="sm" c="dimmed" mb="md">
         振り分け表は Stripe の商品 ID（価格
-        ID）ごとのチーム・案件です。価格単位の登録は同じ商品の商品単位の登録より優先し、決済単位の割り当てはどちらよりも優先します。変更は確定済みの月には自動で反映されず、損益計算書の「確定後の変更」に表示されます。
+        ID）ごとのチームです。価格単位の登録は同じ商品の商品単位の登録より優先し、決済単位の割り当てはどちらよりも優先します。変更は確定済みの月には自動で反映されず、損益計算書の「確定後の変更」に表示されます。
       </Text>
 
       <Title order={4} mb="xs">
@@ -96,7 +91,6 @@ const StripeRoutingTable = ({ routing }: Props) => {
                 <Table.Th>商品 ID</Table.Th>
                 <Table.Th>価格 ID</Table.Th>
                 <Table.Th>チーム</Table.Th>
-                <Table.Th>案件</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -111,9 +105,6 @@ const StripeRoutingTable = ({ routing }: Props) => {
                     {mapping.price_id ?? "すべての価格"}
                   </Table.Td>
                   <Table.Td>{stripeRowTeam(mapping)}</Table.Td>
-                  <Table.Td>
-                    {matterText(mapping.matter_id, mapping.matters?.title)}
-                  </Table.Td>
                   <Table.Td>
                     <Group gap="xs" wrap="nowrap">
                       <Button
@@ -164,7 +155,6 @@ const StripeRoutingTable = ({ routing }: Props) => {
                 <Table.Th>顧客名</Table.Th>
                 <Table.Th className="text-right">決済額</Table.Th>
                 <Table.Th>チーム</Table.Th>
-                <Table.Th>案件</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -185,12 +175,6 @@ const StripeRoutingTable = ({ routing }: Props) => {
                       : "-"}
                   </Table.Td>
                   <Table.Td>{stripeRowTeam(assignment)}</Table.Td>
-                  <Table.Td>
-                    {matterText(
-                      assignment.matter_id,
-                      assignment.matters?.title,
-                    )}
-                  </Table.Td>
                   <Table.Td>
                     <Button
                       size="xs"
@@ -228,11 +212,7 @@ const StripeRoutingTable = ({ routing }: Props) => {
           onClose={() => setEditing(null)}
           title="振り分け表を編集"
           description={`「${editing.item_name}」（${editing.product_id}${editing.price_id ? ` / ${editing.price_id}` : ""}）の振り分け先を変更します。`}
-          initial={{
-            team: stripeRowTeam(editing),
-            matterId: editing.matter_id,
-          }}
-          matters={routing.matters}
+          initial={{ team: stripeRowTeam(editing) }}
           successMessage="振り分け表を更新しました。"
           onSave={(value) =>
             saveStripeItemMapping({
@@ -241,7 +221,8 @@ const StripeRoutingTable = ({ routing }: Props) => {
               priceId: editing.price_id,
               itemName: editing.item_name,
               team: value.team,
-              matterId: value.matterId,
+              // Saving clears a stored matter: matter linking is not offered in the UI.
+              matterId: null,
             })
           }
         />

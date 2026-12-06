@@ -162,7 +162,6 @@ const StripeUnassignedList = ({ payments, routing }: Props) => {
           onClose={() => setModal(null)}
           title="振り分け表に登録"
           description={`「${modal.group.itemName}」（${modal.group.productId}）の決済の振り分け先を選んでください。`}
-          matters={routing.matters}
           prices={modal.group.prices}
           successMessage="振り分け表に登録しました。"
           onSave={(value) =>
@@ -174,7 +173,7 @@ const StripeUnassignedList = ({ payments, routing }: Props) => {
                   (price) => price.priceId === value.priceId,
                 )?.itemName ?? modal.group.itemName,
               team: value.team,
-              matterId: value.matterId,
+              matterId: null,
             })
           }
         />
@@ -186,13 +185,12 @@ const StripeUnassignedList = ({ payments, routing }: Props) => {
           onClose={() => setModal(null)}
           title="決済を割り当て"
           description={`${formatDateTimeToJp(modal.entry.payment.paid_at)} の決済（${formatCurrency(modal.entry.payment.amount)}）の振り分け先を選んでください。この決済だけに適用されます。`}
-          matters={routing.matters}
           successMessage="決済を割り当てました。"
           onSave={(value) =>
             saveStripePaymentAssignment({
               paymentId: modal.entry.payment.id,
               team: value.team,
-              matterId: value.matterId,
+              matterId: null,
             })
           }
         />

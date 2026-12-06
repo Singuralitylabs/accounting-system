@@ -7,6 +7,7 @@ import {
   getStripeAssignablePayments,
   getStripeRoutingData,
 } from "@/app/utils/supabase/stripeAssignmentData";
+import { STRIPE_ROUTING_ENABLED } from "@/app/utils/stripeAssignment";
 import StripePaymentList from "../stripePayments/StripePaymentList";
 import StripeUnassignedList from "../stripePayments/StripeUnassignedList";
 import StripeRoutingTable from "../stripePayments/StripeRoutingTable";
@@ -51,9 +52,9 @@ const DynamicStripePayments = async ({
   const month = resolveStripePaymentMonth(monthParam);
   const [{ paymentList, error }, routing] = await Promise.all([
     getStripePaymentList(month),
-    getStripeRoutingData(),
+    STRIPE_ROUTING_ENABLED ? getStripeRoutingData() : null,
   ]);
-  if (error || !paymentList || !routing.data) {
+  if (error || !paymentList || (routing && !routing.data)) {
     throw new Error("Stripe 決済の取得に失敗しました。");
   }
 
@@ -61,7 +62,7 @@ const DynamicStripePayments = async ({
     <StripePaymentList
       month={month}
       payments={paymentList}
-      routing={routing.data}
+      routing={routing?.data ?? undefined}
     />
   );
 };

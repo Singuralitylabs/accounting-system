@@ -33,6 +33,7 @@ import { addMonths, toFirstOfMonth } from "../formatter";
 import {
   StripeItemMappingRow,
   StripePLSource,
+  STRIPE_ROUTING_ENABLED,
   StripePaymentAssignmentRow,
   isStripeSourceType,
   parseStripePLPayment,
@@ -130,29 +131,38 @@ export const fetchLiveSourceRows = async (
   const stripeEnd = new Date(
     `${addMonths(period.endMonth, 1)}-01T00:00:00+09:00`,
   ).toISOString();
-  const stripePaymentQuery = fetchAllPages((afterId, limit) =>
-    supabase
-      .rpc("get_stripe_pl_payments", { p_start: stripeStart, p_end: stripeEnd })
-      .gt("id", afterId)
-      .order("id", { ascending: true })
-      .limit(limit),
-  );
-  const stripeMappingQuery = fetchAllPages((afterId, limit) =>
-    supabase
-      .from("stripe_item_mappings")
-      .select("id, product_id, price_id, team, matter_id, matters(title, team)")
-      .gt("id", afterId)
-      .order("id", { ascending: true })
-      .limit(limit),
-  );
-  const stripeAssignmentQuery = fetchAllPages((afterId, limit) =>
-    supabase
-      .from("stripe_payment_assignments")
-      .select("id:payment_id, payment_id, team, matter_id, matters(title, team)")
-      .gt("payment_id", afterId)
-      .order("payment_id", { ascending: true })
-      .limit(limit),
-  );
+  // While routing is paused (STRIPE_ROUTING_ENABLED) nothing is read, so the P&L has no Stripe
+  // lines or unassigned warning and closings snapshot none.
+  const noStripeRows = Promise.resolve({ data: [], error: null });
+  const stripePaymentQuery = !STRIPE_ROUTING_ENABLED
+    ? noStripeRows
+    : fetchAllPages((afterId, limit) =>
+        supabase
+          .rpc("get_stripe_pl_payments", { p_start: stripeStart, p_end: stripeEnd })
+          .gt("id", afterId)
+          .order("id", { ascending: true })
+          .limit(limit),
+      );
+  const stripeMappingQuery = !STRIPE_ROUTING_ENABLED
+    ? noStripeRows
+    : fetchAllPages((afterId, limit) =>
+        supabase
+          .from("stripe_item_mappings")
+          .select("id, product_id, price_id, team, matter_id, matters(title, team)")
+          .gt("id", afterId)
+          .order("id", { ascending: true })
+          .limit(limit),
+      );
+  const stripeAssignmentQuery = !STRIPE_ROUTING_ENABLED
+    ? noStripeRows
+    : fetchAllPages((afterId, limit) =>
+        supabase
+          .from("stripe_payment_assignments")
+          .select("id:payment_id, payment_id, team, matter_id, matters(title, team)")
+          .gt("payment_id", afterId)
+          .order("payment_id", { ascending: true })
+          .limit(limit),
+      );
 
   const [
     businessResult,
