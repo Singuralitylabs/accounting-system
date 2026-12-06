@@ -55,6 +55,11 @@ export type StripePLSource = {
   assignments: StripePaymentAssignmentRow[];
 };
 
+// Routing payments to teams and counting them in the P&L is paused until accounting decides how
+// payments should be linked: /stripe-payments only lists payments and the P&L ignores Stripe. The
+// routing tables, server code and closing support stay so this flag alone restores the feature.
+export const STRIPE_ROUTING_ENABLED = false;
+
 export const EMPTY_STRIPE_PL_SOURCE: StripePLSource = {
   payments: [],
   mappings: [],

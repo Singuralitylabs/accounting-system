@@ -23,20 +23,18 @@ export type StripeAssignmentListRow = StripePaymentAssignmentRow & {
   } | null;
 };
 
-export type StripeMatterOption = { id: number; title: string; team: string };
-
 export type StripeRoutingData = {
   mappings: StripeMappingListRow[];
   assignments: StripeAssignmentListRow[];
-  matters: StripeMatterOption[];
 };
 
 type Result<T> = { data: T | null; error: PostgrestError | null };
 
-// Mappings, payment assignments and matter options: everything the screens need to resolve and edit.
+// Mappings and payment assignments: everything the screens need to resolve and edit. The embedded
+// matter is still read because a stored matter decides the team (`stripeRowTeam`).
 export const getStripeRoutingData = async (): Promise<Result<StripeRoutingData>> => {
   const supabase = createServerSupabase();
-  const [mappings, assignments, matters] = await Promise.all([
+  const [mappings, assignments] = await Promise.all([
     fetchAllPages<StripeMappingListRow>((afterId, limit) =>
       supabase
         .from("stripe_item_mappings")
@@ -59,16 +57,8 @@ export const getStripeRoutingData = async (): Promise<Result<StripeRoutingData>>
         .limit(limit)
         .returns<(StripeAssignmentListRow & { id: number })[]>(),
     ),
-    fetchAllPages<StripeMatterOption>((afterId, limit) =>
-      supabase
-        .from("matters")
-        .select("id, title, team")
-        .gt("id", afterId)
-        .order("id", { ascending: true })
-        .limit(limit),
-    ),
   ]);
-  const error = mappings.error ?? assignments.error ?? matters.error;
+  const error = mappings.error ?? assignments.error;
   if (error) {
     console.error("Stripe 決済の振り分けデータの取得に失敗しました:", error);
     return { data: null, error };
@@ -77,7 +67,6 @@ export const getStripeRoutingData = async (): Promise<Result<StripeRoutingData>>
     data: {
       mappings: mappings.data ?? [],
       assignments: assignments.data ?? [],
-      matters: matters.data ?? [],
     },
     error: null,
   };

@@ -42,7 +42,8 @@ import StripeAssignmentModal from "./StripeAssignmentModal";
 type Props = {
   month: string; // "YYYY-MM" (JST)
   payments: StripePaymentListRow[];
-  routing: StripeRoutingData;
+  // Omitted while routing is paused: no assignment column or action.
+  routing?: StripeRoutingData;
 };
 
 const KIND_OPTIONS: { value: StripePaymentKindFilter; label: string }[] = [
@@ -90,7 +91,11 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
   );
   const [assigning, setAssigning] = useState<StripePaymentListRow | null>(null);
   const mappingIndex = useMemo(
-    () => buildStripeMappingIndex(routing.mappings, routing.assignments),
+    () =>
+      buildStripeMappingIndex(
+        routing?.mappings ?? [],
+        routing?.assignments ?? [],
+      ),
     [routing],
   );
 
@@ -200,7 +205,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                 <Table.Th className="text-right">返金額</Table.Th>
                 <Table.Th className="text-right">差引額</Table.Th>
                 <Table.Th>状態</Table.Th>
-                <Table.Th>振り分け先</Table.Th>
+                {routing && <Table.Th>振り分け先</Table.Th>}
                 <Table.Th>Stripe</Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -266,34 +271,34 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                         )}
                       </Group>
                     </Table.Td>
-                    <Table.Td className="whitespace-normal">
-                      <Group gap={4} wrap="nowrap">
-                        {resolution.status === "assigned" ? (
-                          <Text size="sm">
-                            {teamLabel(resolution.target.team)}
-                            {resolution.target.matterId !== null &&
-                              ` / ${resolution.target.matterTitle ?? `案件 #${resolution.target.matterId}`}`}
-                            {resolution.via === "payment" && (
-                              <Text span size="xs" c="dimmed">
-                                {" "}
-                                （個別）
-                              </Text>
-                            )}
-                          </Text>
-                        ) : (
-                          <Badge color="yellow" variant="light">
-                            未振り分け
-                          </Badge>
-                        )}
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          onClick={() => setAssigning(payment)}
-                        >
-                          個別に割り当て
-                        </Button>
-                      </Group>
-                    </Table.Td>
+                    {routing && (
+                      <Table.Td className="whitespace-normal">
+                        <Group gap={4} wrap="nowrap">
+                          {resolution.status === "assigned" ? (
+                            <Text size="sm">
+                              {teamLabel(resolution.target.team)}
+                              {resolution.via === "payment" && (
+                                <Text span size="xs" c="dimmed">
+                                  {" "}
+                                  （個別）
+                                </Text>
+                              )}
+                            </Text>
+                          ) : (
+                            <Badge color="yellow" variant="light">
+                              未振り分け
+                            </Badge>
+                          )}
+                          <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            onClick={() => setAssigning(payment)}
+                          >
+                            個別に割り当て
+                          </Button>
+                        </Group>
+                      </Table.Td>
+                    )}
                     <Table.Td>
                       {url ? (
                         <Anchor
@@ -324,13 +329,13 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
           title="決済を個別に割り当て"
           description={`${formatDateTimeToJp(assigning.paid_at)} の決済（${formatCurrency(assigning.amount)}）の振り分け先を選んでください。振り分け表より優先し、この決済だけに適用されます。解除は「振り分け表」タブから行えます。`}
           initial={mappingIndex.byPayment.get(assigning.id)}
-          matters={routing.matters}
           successMessage="決済を割り当てました。"
           onSave={(value) =>
             saveStripePaymentAssignment({
               paymentId: assigning.id,
               team: value.team,
-              matterId: value.matterId,
+              // Saving clears a stored matter: matter linking is not offered in the UI.
+              matterId: null,
             })
           }
         />

@@ -2,7 +2,10 @@
 
 import type { Database } from "../lib/database.types";
 import { addMonths, currentJstMonth, isMonthKey } from "./formatter";
-import { COUNTED_REFUND_STATUSES } from "./stripeAssignment";
+import {
+  COUNTED_REFUND_STATUSES,
+  STRIPE_ROUTING_ENABLED,
+} from "./stripeAssignment";
 
 type Tables = Database["public"]["Tables"];
 
@@ -35,12 +38,15 @@ export const NO_ITEM_NAME_LABEL = "（項目名なし）";
 
 export type StripePaymentTab = "list" | "unassigned" | "assignments";
 
-export const STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] =
-  [
-    { value: "list", label: "決済一覧" },
-    { value: "unassigned", label: "未振り分け" },
-    { value: "assignments", label: "振り分け表" },
-  ];
+const ALL_STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] = [
+  { value: "list", label: "決済一覧" },
+  { value: "unassigned", label: "未振り分け" },
+  { value: "assignments", label: "振り分け表" },
+];
+
+export const STRIPE_PAYMENT_TABS = STRIPE_ROUTING_ENABLED
+  ? ALL_STRIPE_PAYMENT_TABS
+  : ALL_STRIPE_PAYMENT_TABS.filter((tab) => tab.value === "list");
 
 export const resolveStripePaymentTab = (
   tabParam: string | null | undefined,
