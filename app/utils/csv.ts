@@ -18,7 +18,7 @@ export const buildCsv = (header: string[], rows: CsvCell[][]): string =>
   [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") +
   "\r\n";
 
-const BOM = "﻿";
+const BOM = "\uFEFF";
 
 // Browser only.
 export const downloadCsv = (filename: string, csv: string) => {
@@ -30,5 +30,6 @@ export const downloadCsv = (filename: string, csv: string) => {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Revoking synchronously can cancel the download in some Safari versions.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 };

@@ -314,16 +314,14 @@ describe("processStripeEvent", () => {
     ]);
   });
 
-  it("照合前の入金は内訳を取得せず、保存済みの内訳を残す", async () => {
+  it("照合完了以外の入金イベントは内訳を取得せず、保存済みの内訳を残す", async () => {
     const deps = { stripe: createFakeStripe(), repo: fake.repo };
     await processStripeEvent(
       deps,
       event("payout.reconciliation_completed", "po_1"),
     );
     const pending = createFakeStripe({
-      retrievePayout: vi.fn(async () =>
-        payout({ status: "paid", reconciliation_status: "in_progress" }),
-      ),
+      retrievePayout: vi.fn(async () => payout({ status: "paid" })),
     });
     await processStripeEvent(
       { stripe: pending, repo: fake.repo },
@@ -333,13 +331,23 @@ describe("processStripeEvent", () => {
     expect(fake.payouts.get("po_1")?.transactions).toHaveLength(3);
   });
 
-  it("手動の入金は内訳を取得しない", async () => {
+  it("照合が完了していない入金・手動の入金は内訳を取得しない", async () => {
+    const pendingStripe = createFakeStripe({
+      retrievePayout: vi.fn(async () =>
+        payout({ reconciliation_status: "in_progress" }),
+      ),
+    });
+    await processStripeEvent(
+      { stripe: pendingStripe, repo: fake.repo },
+      event("payout.reconciliation_completed", "po_1"),
+    );
+    expect(pendingStripe.listPayoutTransactions).not.toHaveBeenCalled();
     const stripe = createFakeStripe({
       retrievePayout: vi.fn(async () => payout({ automatic: false })),
     });
     await processStripeEvent(
       { stripe, repo: fake.repo },
-      event("payout.paid", "po_1"),
+      event("payout.reconciliation_completed", "po_1"),
     );
     expect(stripe.listPayoutTransactions).not.toHaveBeenCalled();
     expect(fake.payouts.get("po_1")?.transactions).toBeNull();

@@ -17,10 +17,11 @@ import { downloadCsv } from "@/app/utils/csv";
 import {
   buildPayoutPaymentIndex,
   formatPayoutDate,
-  linkedPaymentItemName,
+  isDepositedPayout,
   linkedPaymentOf,
   payoutBreakdown,
   payoutDetailState,
+  payoutTransactionItemName,
   payoutTransactionLabel,
   stripePayoutsCsv,
   stripePayoutStatusLabel,
@@ -29,6 +30,7 @@ import {
   type PayoutPaymentIndex,
   type StripePayoutLinkedPayment,
   type StripePayoutListRow,
+  type StripePayoutSourceLink,
 } from "@/app/utils/stripePayout";
 import { CustomMonthPicker } from "../CustomMonthPicker";
 
@@ -36,6 +38,7 @@ type Props = {
   month: string; // "YYYY-MM" (JST, arrival date)
   payouts: StripePayoutListRow[];
   linkedPayments: StripePayoutLinkedPayment[];
+  sourceLinks: StripePayoutSourceLink[];
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -72,6 +75,7 @@ const DETAIL_NOTES = {
   manual: "手動の入金のため、Stripe に入金ごとの内訳がありません。",
   pending:
     "Stripe が入金の照合を終えると内訳が表示されます（通常は入金日の前後）。",
+  unavailable: "Stripe がこの入金の内訳を作成しないため、内訳はありません。",
   mismatch:
     "内訳の合計が入金額と一致しません。Stripe ダッシュボードで入金の内訳を確認してください。",
 } as const;
@@ -119,6 +123,12 @@ const PayoutCard = ({
           失敗の理由: {payout.failure_message}
         </Text>
       )}
+      {!isDepositedPayout(payout) && (
+        <Text size="sm" c="dimmed" mb="sm">
+          口座に入金されていないため、月の合計には含めません（Stripe
+          が後日の入金で改めて支払います）。
+        </Text>
+      )}
       {state !== "complete" && (
         <Text size="sm" c={state === "mismatch" ? "red" : "dimmed"} mb="sm">
           {DETAIL_NOTES[state]}
@@ -155,7 +165,7 @@ const PayoutCard = ({
                       <Table.Td>{payoutTransactionLabel(t)}</Table.Td>
                       <Table.Td>{payment?.customer_name ?? "-"}</Table.Td>
                       <Table.Td className="whitespace-normal">
-                        {linkedPaymentItemName(payment) ?? t.description ?? "-"}
+                        {payoutTransactionItemName(t, payment) ?? "-"}
                       </Table.Td>
                       <Table.Td className="text-right">
                         {formatCurrency(t.amount)}
@@ -179,18 +189,24 @@ const PayoutCard = ({
 };
 
 // Read-only. The month (arrival date, JST) lives in the URL (?month=) so the Server Component refetches it.
-const StripePayoutList = ({ month, payouts, linkedPayments }: Props) => {
+const StripePayoutList = ({
+  month,
+  payouts,
+  linkedPayments,
+  sourceLinks,
+}: Props) => {
   const router = useRouter();
   const pathname = usePathname();
   const index = useMemo(
-    () => buildPayoutPaymentIndex(linkedPayments),
-    [linkedPayments],
+    () => buildPayoutPaymentIndex(linkedPayments, sourceLinks),
+    [linkedPayments, sourceLinks],
   );
+  const deposited = useMemo(() => payouts.filter(isDepositedPayout), [payouts]);
   const total = useMemo(
-    () => sumBreakdowns(payouts.map((p) => payoutBreakdown(p.transactions))),
-    [payouts],
+    () => sumBreakdowns(deposited.map((p) => payoutBreakdown(p.transactions))),
+    [deposited],
   );
-  const payoutTotal = payouts.reduce((sum, p) => sum + p.amount, 0);
+  const payoutTotal = deposited.reduce((sum, p) => sum + p.amount, 0);
 
   const handleMonthChange = (selected: string | null) => {
     if (!selected || selected === month) return;
@@ -238,8 +254,8 @@ const StripePayoutList = ({ month, payouts, linkedPayments }: Props) => {
       ) : (
         <>
           <Text size="sm" c="dimmed" mb="xs">
-            この月の合計（入金 {payouts.length} 件、入金額{" "}
-            {formatCurrency(payoutTotal)}）
+            この月の合計（入金 {deposited.length} 件、入金額{" "}
+            {formatCurrency(payoutTotal)}。失敗・取り消しの入金を除く）
           </Text>
           <div className="mb-6">
             <BreakdownTiles breakdown={total} />

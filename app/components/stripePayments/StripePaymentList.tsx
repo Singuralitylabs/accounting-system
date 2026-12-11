@@ -27,6 +27,9 @@ import {
   STRIPE_PAYMENT_KIND_LABELS,
   stripeDashboardUrl,
   stripePaymentsCsv,
+  stripePaymentStatus,
+  STRIPE_PAYMENT_STATUS_LABELS,
+  type StripePaymentStatus,
   stripeItemNameOptions,
   summarizeStripePayments,
   summarizeStripePaymentsByItem,
@@ -67,6 +70,12 @@ const KIND_OPTIONS: { value: StripePaymentKindFilter; label: string }[] = [
   { value: "one_time", label: "単発" },
   { value: "subscription", label: "サブスク" },
 ];
+
+const STATUS_BADGE_COLORS: Record<StripePaymentStatus, string> = {
+  paid: "green",
+  partially_refunded: "yellow",
+  refunded: "gray",
+};
 
 const DISPUTE_STATUS_LABELS: Record<string, string> = {
   won: "勝訴",
@@ -438,6 +447,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                 <Table.Tbody>
                   {filtered.map((payment) => {
                     const refunded = refundedAmount(payment);
+                    const status = stripePaymentStatus(payment);
                     const url = stripeDashboardUrl(payment);
                     const resolution = resolveStripePayment(
                       { id: payment.id, items: payment.stripe_payment_items },
@@ -481,20 +491,12 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                         </Table.Td>
                         <Table.Td>
                           <Group gap={4}>
-                            {refunded >= payment.amount &&
-                            payment.amount > 0 ? (
-                              <Badge color="gray" variant="light">
-                                全額返金
-                              </Badge>
-                            ) : refunded > 0 ? (
-                              <Badge color="yellow" variant="light">
-                                一部返金
-                              </Badge>
-                            ) : (
-                              <Badge color="green" variant="light">
-                                支払い済み
-                              </Badge>
-                            )}
+                            <Badge
+                              color={STATUS_BADGE_COLORS[status]}
+                              variant="light"
+                            >
+                              {STRIPE_PAYMENT_STATUS_LABELS[status]}
+                            </Badge>
                             {payment.stripe_disputes.map((dispute) => (
                               <Badge
                                 key={dispute.id}

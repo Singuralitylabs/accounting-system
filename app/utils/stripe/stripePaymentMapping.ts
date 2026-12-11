@@ -112,18 +112,24 @@ const productNameOfPrice = (price: Stripe.Price | null): string | null => {
     : null;
 };
 
-// Zero means Stripe computed no tax (no tax rates set), which is stored as "none" like a missing value.
-const positiveOrNull = (value: number | null | undefined): number | null =>
-  value != null && value > 0 ? value : null;
-
+// Tax is stored only when Stripe actually computed it (Stripe Tax enabled, or tax rates applied); a
+// computed 0 (exempt) is kept as 0. Otherwise null, and the list assumes 10% tax-inclusive.
 export const checkoutSessionTax = (
   session: Stripe.Checkout.Session,
-): number | null => positiveOrNull(session.total_details?.amount_tax);
+): number | null => {
+  const amountTax = session.total_details?.amount_tax ?? 0;
+  return session.automatic_tax?.enabled || amountTax > 0 ? amountTax : null;
+};
 
-export const invoiceTax = (invoice: Stripe.Invoice): number | null =>
-  positiveOrNull(
-    (invoice.total_taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0),
-  );
+// An invoice partly paid outside Stripe stores only the Stripe-paid part as `amount`, which the
+// invoice's tax does not match; such invoices fall back to the 10% assumption.
+export const invoiceTax = (invoice: Stripe.Invoice): number | null => {
+  const taxes = invoice.total_taxes ?? [];
+  if (taxes.length === 0 || (invoice.amount_paid_off_stripe ?? 0) > 0) {
+    return null;
+  }
+  return taxes.reduce((sum, tax) => sum + tax.amount, 0);
+};
 
 export const checkoutLineItemsToRows = (
   lineItems: Stripe.LineItem[],

@@ -31,8 +31,8 @@ CREATE TRIGGER update_stripe_payouts_updated_at
     FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
 
 -- One row = one balance transaction settled by the payout (the payout's own transaction excluded).
--- charge_id / payment_intent_id link the row to stripe_payments at read time, so the arrival order of
--- payments and payouts does not matter. Replaced wholesale on every sync.
+-- Linked to stripe_payments at read time (charge_id, or source_id via stripe_refunds / stripe_disputes),
+-- so the arrival order of payments and payouts does not matter. Replaced wholesale on every sync.
 CREATE TABLE stripe_payout_transactions (
   id                 text PRIMARY KEY,
   payout_id          text NOT NULL REFERENCES stripe_payouts (id) ON DELETE CASCADE,
@@ -43,7 +43,6 @@ CREATE TABLE stripe_payout_transactions (
   net                bigint NOT NULL,
   source_id          text,
   charge_id          text,
-  payment_intent_id  text,
   description        text,
   transacted_at      timestamptz NOT NULL
 );
@@ -78,6 +77,10 @@ SECURITY INVOKER
 SET search_path = ''
 AS $$
 BEGIN
+  -- A JSON null (as opposed to SQL NULL) means the same: keep the stored list.
+  IF jsonb_typeof(p_transactions) = 'null' THEN
+    p_transactions := NULL;
+  END IF;
   IF p_transactions IS NOT NULL AND jsonb_typeof(p_transactions) IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'p_transactions must be a JSON array or NULL' USING ERRCODE = '22023';
   END IF;
@@ -118,12 +121,12 @@ BEGIN
   DELETE FROM public.stripe_payout_transactions WHERE payout_id = p_payout->>'id';
 
   INSERT INTO public.stripe_payout_transactions (
-    id, payout_id, type, reporting_category, amount, fee, net, source_id, charge_id, payment_intent_id,
-    description, transacted_at
+    id, payout_id, type, reporting_category, amount, fee, net, source_id, charge_id, description,
+    transacted_at
   )
   SELECT t->>'id', p_payout->>'id', t->>'type', t->>'reporting_category', (t->>'amount')::bigint,
          (t->>'fee')::bigint, (t->>'net')::bigint, t->>'source_id', t->>'charge_id',
-         t->>'payment_intent_id', t->>'description', (t->>'transacted_at')::timestamptz
+         t->>'description', (t->>'transacted_at')::timestamptz
     FROM jsonb_array_elements(p_transactions) AS t
   -- A transaction belongs to one payout; should Stripe ever list it under another, the latest sync wins.
   ON CONFLICT (id) DO UPDATE SET
@@ -135,7 +138,6 @@ BEGIN
     net                = EXCLUDED.net,
     source_id          = EXCLUDED.source_id,
     charge_id          = EXCLUDED.charge_id,
-    payment_intent_id  = EXCLUDED.payment_intent_id,
     description        = EXCLUDED.description,
     transacted_at      = EXCLUDED.transacted_at;
 END;

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildPayoutPaymentIndex,
   formatPayoutDate,
+  isDepositedPayout,
   linkedPaymentOf,
+  payoutTransactionItemName,
   payoutBreakdown,
   payoutCategory,
   payoutDetailState,
@@ -27,7 +29,6 @@ const tx = (
   net: 4820,
   source_id: "ch_1",
   charge_id: "ch_1",
-  payment_intent_id: "pi_1",
   description: null,
   transacted_at: "2026-12-01T01:00:00+00:00",
   ...overrides,
@@ -53,7 +54,6 @@ const transactions = [
     net: -100,
     source_id: "adj_1",
     charge_id: null,
-    payment_intent_id: null,
     description: "調整",
   }),
   tx({
@@ -65,7 +65,6 @@ const transactions = [
     net: -50,
     source_id: null,
     charge_id: null,
-    payment_intent_id: null,
     description: "Radar",
   }),
 ];
@@ -93,7 +92,6 @@ const payoutRow = (
 const linked: StripePayoutLinkedPayment = {
   id: 1,
   charge_id: "ch_1",
-  payment_intent_id: "pi_1",
   customer_name: "山田",
   stripe_payment_items: [{ line_no: 0, name: "体験会" }],
 };
@@ -171,16 +169,74 @@ describe("payoutDetailState", () => {
       ),
     ).toBe("pending");
   });
+
+  it("失敗・取り消し・照合対象外で内訳が未取得なら unavailable（照合待ちとは表示しない）", () => {
+    const unsynced = { transactions_synced_at: null, transactions: [] };
+    expect(
+      payoutDetailState(payoutRow({ ...unsynced, status: "failed" })),
+    ).toBe("unavailable");
+    expect(
+      payoutDetailState(payoutRow({ ...unsynced, status: "canceled" })),
+    ).toBe("unavailable");
+    expect(
+      payoutDetailState(
+        payoutRow({ ...unsynced, reconciliation_status: "not_applicable" }),
+      ),
+    ).toBe("unavailable");
+  });
 });
 
 describe("linkedPaymentOf", () => {
-  it("Charge、なければ PaymentIntent で決済を引く", () => {
-    const index = buildPayoutPaymentIndex([linked]);
+  it("決済は Charge、返金・チャージバックは返金・チャージバックの ID から決済を引く", () => {
+    const index = buildPayoutPaymentIndex(
+      [linked],
+      [
+        { id: "re_1", payment_id: 1 },
+        { id: "du_1", payment_id: 1 },
+        { id: "re_unknown", payment_id: 99 },
+      ],
+    );
     expect(linkedPaymentOf(tx(), index)).toBe(linked);
-    expect(linkedPaymentOf(tx({ charge_id: "ch_other" }), index)).toBe(linked);
     expect(
-      linkedPaymentOf(tx({ charge_id: null, payment_intent_id: null }), index),
+      linkedPaymentOf(tx({ charge_id: null, source_id: "re_1" }), index),
+    ).toBe(linked);
+    expect(
+      linkedPaymentOf(tx({ charge_id: null, source_id: "du_1" }), index),
+    ).toBe(linked);
+    expect(
+      linkedPaymentOf(tx({ charge_id: null, source_id: "re_unknown" }), index),
     ).toBeNull();
+    expect(
+      linkedPaymentOf(
+        tx({ charge_id: "ch_other", source_id: "ch_other" }),
+        index,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("payoutTransactionItemName", () => {
+  it("決済の項目名、無ければ Stripe の説明を返す", () => {
+    expect(payoutTransactionItemName({ description: "説明" }, linked)).toBe(
+      "体験会",
+    );
+    const unnamed = { ...linked, stripe_payment_items: [] };
+    expect(payoutTransactionItemName({ description: "説明" }, unnamed)).toBe(
+      "説明",
+    );
+    expect(payoutTransactionItemName({ description: null }, unnamed)).toBe(
+      "（項目名なし）",
+    );
+    expect(payoutTransactionItemName({ description: null }, null)).toBeNull();
+  });
+});
+
+describe("isDepositedPayout", () => {
+  it("失敗・取り消しの入金は口座に入金されていないものとして扱う", () => {
+    expect(isDepositedPayout({ status: "paid" })).toBe(true);
+    expect(isDepositedPayout({ status: "in_transit" })).toBe(true);
+    expect(isDepositedPayout({ status: "failed" })).toBe(false);
+    expect(isDepositedPayout({ status: "canceled" })).toBe(false);
   });
 });
 

@@ -50,7 +50,7 @@ export type StripeGateway = {
   retrieveRefund(id: string): Promise<Stripe.Refund>;
   retrieveDispute(id: string): Promise<Stripe.Dispute>;
   retrievePayout(id: string): Promise<Stripe.Payout>;
-  // Balance transactions settled by an automatic payout, with `source` expanded.
+  // Balance transactions settled by an automatic payout (`source` not expanded).
   listPayoutTransactions(
     payoutId: string,
   ): Promise<Stripe.BalanceTransaction[]>;
@@ -243,20 +243,24 @@ export const ingestDispute = async (
   return { status: "processed" };
 };
 
-// Every payout event re-reads the payout; the transaction list is (re)fetched once Stripe has
-// reconciled the payout, so payout.reconciliation_completed and any later event fill it in.
+// Every payout event re-reads the payout. The transaction list is downloaded only when asked
+// (payout.reconciliation_completed and the backfill), since a list is complete only after
+// reconciliation and later status events would just download the same list again; the upsert keeps
+// the stored list otherwise.
 export const ingestPayout = async (
   deps: Deps,
   payoutId: string,
+  { withTransactions }: { withTransactions: boolean },
 ): Promise<ProcessResult> => {
   const payout = await deps.stripe.retrievePayout(payoutId);
   const row = payoutToRow(payout);
-  const transactions = canListPayoutTransactions(payout)
-    ? payoutTransactionsToRows(
-        payout,
-        await deps.stripe.listPayoutTransactions(payout.id),
-      )
-    : null;
+  const transactions =
+    withTransactions && canListPayoutTransactions(payout)
+      ? payoutTransactionsToRows(
+          payout,
+          await deps.stripe.listPayoutTransactions(payout.id),
+        )
+      : null;
   await deps.repo.upsertPayout({ payout: row, transactions });
   return { status: "processed" };
 };
@@ -310,8 +314,9 @@ export const processStripeEvent = async (
     case "payout.paid":
     case "payout.failed":
     case "payout.canceled":
+      return ingestPayout(deps, objectId(event), { withTransactions: false });
     case "payout.reconciliation_completed":
-      return ingestPayout(deps, objectId(event));
+      return ingestPayout(deps, objectId(event), { withTransactions: true });
     default:
       return { status: "ignored", message: `未対応のイベント ${event.type}` };
   }

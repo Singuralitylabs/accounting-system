@@ -7,6 +7,7 @@ import { jstMonthRange } from "../stripePayment";
 import type {
   StripePayoutLinkedPayment,
   StripePayoutListRow,
+  StripePayoutSourceLink,
   StripePayoutTransactionRow,
 } from "../stripePayout";
 import { createServerSupabase } from "./clients";
@@ -39,46 +40,83 @@ const fetchAllTransactions = async (
 
 const LINK_CHUNK_SIZE = 100;
 
-// Payments the transactions belong to, matched by charge or PaymentIntent (an invoice paid in several
-// parts stores only its first charge). Chunked to keep the URL short; one id matches at most a few rows.
+const chunk = (ids: string[]): string[][] => {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += LINK_CHUNK_SIZE) {
+    chunks.push(ids.slice(i, i + LINK_CHUNK_SIZE));
+  }
+  return chunks;
+};
+
+const uniqueIds = (values: (string | null)[]) =>
+  Array.from(new Set(values.filter((v): v is string => !!v)));
+
+const PAYMENT_COLUMNS =
+  "id, charge_id, customer_name, stripe_payment_items(line_no, name)";
+
+// Payments the transactions belong to: by charge for charges, and through stripe_refunds /
+// stripe_disputes for refunds / disputes (their source id). Chunked to keep the URL short; one id
+// matches at most one row, so no chunk reaches max_rows.
 const fetchLinkedPayments = async (
   supabase: Supabase,
   transactions: StripePayoutTransactionRow[],
-): Promise<Result<StripePayoutLinkedPayment[]>> => {
-  const unique = (values: (string | null)[]) =>
-    Array.from(new Set(values.filter((v): v is string => !!v)));
-  const queries: { column: "charge_id" | "payment_intent_id"; ids: string[] }[] =
-    [];
-  const pushChunks = (
-    column: "charge_id" | "payment_intent_id",
-    ids: string[],
-  ) => {
-    for (let i = 0; i < ids.length; i += LINK_CHUNK_SIZE) {
-      queries.push({ column, ids: ids.slice(i, i + LINK_CHUNK_SIZE) });
-    }
-  };
-  pushChunks("charge_id", unique(transactions.map((t) => t.charge_id)));
-  pushChunks(
-    "payment_intent_id",
-    unique(transactions.map((t) => t.payment_intent_id)),
+): Promise<
+  Result<{
+    payments: StripePayoutLinkedPayment[];
+    sourceLinks: StripePayoutSourceLink[];
+  }>
+> => {
+  const chargeIds = uniqueIds(transactions.map((t) => t.charge_id));
+  const otherSourceIds = uniqueIds(
+    transactions.filter((t) => !t.charge_id).map((t) => t.source_id),
   );
-  const results = await Promise.all(
-    queries.map(({ column, ids }) =>
-      supabase
-        .from("stripe_payments")
-        .select(
-          "id, charge_id, payment_intent_id, customer_name, stripe_payment_items(line_no, name)",
-        )
-        .in(column, ids)
-        .returns<StripePayoutLinkedPayment[]>(),
+  const [byCharge, refunds, disputes] = await Promise.all([
+    Promise.all(
+      chunk(chargeIds).map((ids) =>
+        supabase
+          .from("stripe_payments")
+          .select(PAYMENT_COLUMNS)
+          .in("charge_id", ids)
+          .returns<StripePayoutLinkedPayment[]>(),
+      ),
     ),
-  );
-  const byId = new Map<number, StripePayoutLinkedPayment>();
-  for (const { data, error } of results) {
+    Promise.all(
+      chunk(otherSourceIds).map((ids) =>
+        supabase.from("stripe_refunds").select("id, payment_id").in("id", ids),
+      ),
+    ),
+    Promise.all(
+      chunk(otherSourceIds).map((ids) =>
+        supabase.from("stripe_disputes").select("id, payment_id").in("id", ids),
+      ),
+    ),
+  ]);
+  const sourceLinks: StripePayoutSourceLink[] = [];
+  for (const { data, error } of [...refunds, ...disputes]) {
     if (error) return { data: null, error };
-    (data ?? []).forEach((payment) => byId.set(payment.id, payment));
+    sourceLinks.push(...(data ?? []));
   }
-  return { data: Array.from(byId.values()), error: null };
+  const paymentsById = new Map<number, StripePayoutLinkedPayment>();
+  for (const { data, error } of byCharge) {
+    if (error) return { data: null, error };
+    (data ?? []).forEach((payment) => paymentsById.set(payment.id, payment));
+  }
+  const missingIds = Array.from(
+    new Set(sourceLinks.map((link) => link.payment_id)),
+  ).filter((id) => !paymentsById.has(id));
+  for (let i = 0; i < missingIds.length; i += LINK_CHUNK_SIZE) {
+    const { data, error } = await supabase
+      .from("stripe_payments")
+      .select(PAYMENT_COLUMNS)
+      .in("id", missingIds.slice(i, i + LINK_CHUNK_SIZE))
+      .returns<StripePayoutLinkedPayment[]>();
+    if (error) return { data: null, error };
+    (data ?? []).forEach((payment) => paymentsById.set(payment.id, payment));
+  }
+  return {
+    data: { payments: Array.from(paymentsById.values()), sourceLinks },
+    error: null,
+  };
 };
 
 export const getStripePayoutList = async (month: string) => {
@@ -137,7 +175,11 @@ export const getStripePayoutList = async (month: string) => {
     ),
   }));
   return {
-    data: { payouts: payoutList, linkedPayments: linked.data },
+    data: {
+      payouts: payoutList,
+      linkedPayments: linked.data.payments,
+      sourceLinks: linked.data.sourceLinks,
+    },
     error: null,
   };
 };

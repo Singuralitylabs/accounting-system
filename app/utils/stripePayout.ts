@@ -3,7 +3,7 @@
 import type { Database } from "../lib/database.types";
 import { buildCsv } from "./csv";
 import { formatDateTimeToJp } from "./formatter";
-import { stripePaymentName } from "./stripeAssignment";
+import { STRIPE_NO_ITEM_NAME, stripePaymentName } from "./stripeAssignment";
 
 type Tables = Database["public"]["Tables"];
 
@@ -16,7 +16,7 @@ export type StripePayoutListRow = Tables["stripe_payouts"]["Row"] & {
 
 export type StripePayoutLinkedPayment = Pick<
   Tables["stripe_payments"]["Row"],
-  "id" | "charge_id" | "payment_intent_id" | "customer_name"
+  "id" | "charge_id" | "customer_name"
 > & {
   stripe_payment_items: Pick<
     Tables["stripe_payment_items"]["Row"],
@@ -129,6 +129,17 @@ export const sumBreakdowns = (list: PayoutBreakdown[]): PayoutBreakdown =>
     EMPTY_BREAKDOWN,
   );
 
+// Failed / canceled payouts never reached the bank (Stripe returns the funds to the balance and pays
+// them out again later), so they are left out of the month totals.
+const NOT_DEPOSITED_STATUSES: ReadonlySet<string> = new Set([
+  "failed",
+  "canceled",
+]);
+
+export const isDepositedPayout = (
+  payout: Pick<StripePayoutListRow, "status">,
+): boolean => !NOT_DEPOSITED_STATUSES.has(payout.status);
+
 export type PayoutDetailState =
   // Transactions are stored and add up to the payout amount.
   | "complete"
@@ -136,6 +147,8 @@ export type PayoutDetailState =
   | "mismatch"
   // Manual payouts have no per-payout transaction list in Stripe.
   | "manual"
+  // Stripe will not reconcile this payout (failed / canceled, or not applicable).
+  | "unavailable"
   // Stripe has not reconciled the payout yet (the list comes with payout.reconciliation_completed).
   | "pending";
 
@@ -143,47 +156,62 @@ export const payoutDetailState = (
   payout: StripePayoutListRow,
 ): PayoutDetailState => {
   if (!payout.automatic) return "manual";
-  if (payout.transactions_synced_at === null) return "pending";
+  if (payout.transactions_synced_at === null) {
+    return !isDepositedPayout(payout) ||
+      payout.reconciliation_status === "not_applicable"
+      ? "unavailable"
+      : "pending";
+  }
   return payoutBreakdown(payout.transactions).net === payout.amount
     ? "complete"
     : "mismatch";
 };
 
+// Refunds / disputes of a stored payment, by Stripe id: a payout transaction whose source is one of
+// them belongs to that payment.
+export type StripePayoutSourceLink = { id: string; payment_id: number };
+
 export type PayoutPaymentIndex = {
   byCharge: Map<string, StripePayoutLinkedPayment>;
-  byPaymentIntent: Map<string, StripePayoutLinkedPayment>;
+  bySource: Map<string, StripePayoutLinkedPayment>;
 };
 
 export const buildPayoutPaymentIndex = (
   payments: StripePayoutLinkedPayment[],
+  sourceLinks: StripePayoutSourceLink[] = [],
 ): PayoutPaymentIndex => {
+  const byId = new Map(payments.map((payment) => [payment.id, payment]));
   const byCharge = new Map<string, StripePayoutLinkedPayment>();
-  const byPaymentIntent = new Map<string, StripePayoutLinkedPayment>();
   payments.forEach((payment) => {
     if (payment.charge_id) byCharge.set(payment.charge_id, payment);
-    if (payment.payment_intent_id) {
-      byPaymentIntent.set(payment.payment_intent_id, payment);
-    }
   });
-  return { byCharge, byPaymentIntent };
+  const bySource = new Map<string, StripePayoutLinkedPayment>();
+  sourceLinks.forEach((link) => {
+    const payment = byId.get(link.payment_id);
+    if (payment) bySource.set(link.id, payment);
+  });
+  return { byCharge, bySource };
 };
 
 export const linkedPaymentOf = (
-  transaction: Pick<
-    StripePayoutTransactionRow,
-    "charge_id" | "payment_intent_id"
-  >,
+  transaction: Pick<StripePayoutTransactionRow, "charge_id" | "source_id">,
   index: PayoutPaymentIndex,
 ): StripePayoutLinkedPayment | null =>
   (transaction.charge_id && index.byCharge.get(transaction.charge_id)) ||
-  (transaction.payment_intent_id &&
-    index.byPaymentIntent.get(transaction.payment_intent_id)) ||
+  (transaction.source_id && index.bySource.get(transaction.source_id)) ||
   null;
 
-export const linkedPaymentItemName = (
+// Item names of the linked payment, else Stripe's description of the transaction.
+export const payoutTransactionItemName = (
+  transaction: Pick<StripePayoutTransactionRow, "description">,
   payment: StripePayoutLinkedPayment | null,
-): string | null =>
-  payment ? stripePaymentName(payment.stripe_payment_items) : null;
+): string | null => {
+  const named = payment?.stripe_payment_items.some(
+    (item) => item.name.trim().length > 0,
+  );
+  if (payment && named) return stripePaymentName(payment.stripe_payment_items);
+  return transaction.description ?? (payment ? STRIPE_NO_ITEM_NAME : null);
+};
 
 // Arrival is a date in Stripe; shown as the JST calendar date.
 export const formatPayoutDate = (value: string): string =>
@@ -235,7 +263,7 @@ export const stripePayoutsCsv = (
           formatDateTimeToJp(t.transacted_at),
           payoutTransactionLabel(t),
           payment?.customer_name ?? "",
-          linkedPaymentItemName(payment) ?? "",
+          payoutTransactionItemName({ description: null }, payment) ?? "",
           t.description ?? "",
           t.amount,
           t.fee,

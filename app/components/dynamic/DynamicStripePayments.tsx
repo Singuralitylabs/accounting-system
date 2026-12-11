@@ -35,6 +35,7 @@ const DynamicStripePayments = async ({
         month={month}
         payouts={data.payouts}
         linkedPayments={data.linkedPayments}
+        sourceLinks={data.sourceLinks}
       />
     );
   }

@@ -153,7 +153,7 @@ export const balanceTransaction = (overrides: Record<string, unknown> = {}) =>
     currency: "jpy",
     description: null,
     created: PAID_AT,
-    source: { id: "ch_1", object: "charge", payment_intent: "pi_1" },
+    source: "ch_1",
     ...overrides,
   }) as unknown as Stripe.BalanceTransaction;
 
@@ -167,12 +167,7 @@ export const payoutTransactions = () => [
     amount: -400,
     fee: 0,
     net: -400,
-    source: {
-      id: "re_1",
-      object: "refund",
-      charge: "ch_1",
-      payment_intent: "pi_1",
-    },
+    source: "re_1",
   }),
   balanceTransaction({
     id: "txn_adj",
@@ -182,7 +177,7 @@ export const payoutTransactions = () => [
     fee: 0,
     net: -100,
     description: "調整",
-    source: { id: "adj_1", object: "adjustment" },
+    source: "adj_1",
   }),
   balanceTransaction({
     id: "txn_po",

@@ -231,7 +231,7 @@ yarn stripe:backfill --since 2026-04-01            # 2026-04-01 0:00（JST）以
 yarn stripe:backfill --since 2026-04-01 --until 2026-10-01
 ```
 
-`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SECRET_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料は通常 `charge.updated` で後から入るが、取りこぼした場合も再実行すれば入る。入金（payout）も同じ期間に作成された分を取り込む（内訳は Stripe の照合が済んだ入金だけ）。Stripe の税額（migration 49 で追加）は再実行で既存の決済にも入る。
+`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SECRET_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料は通常 `charge.updated` で後から入るが、取りこぼした場合も再実行すれば入る。入金（payout）も同じ期間に作成された分を取り込む（内訳は Stripe の照合が済んだ入金だけ。Webhook で `payout.reconciliation_completed` を取りこぼした入金の内訳もこれで入る）。Stripe の税額（migration 49 で追加）は再実行で既存の決済にも入る。
 
 ### 5. 取り込みの確認
 

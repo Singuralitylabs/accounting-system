@@ -1253,7 +1253,6 @@ export type Database = {
           fee: number
           id: string
           net: number
-          payment_intent_id: string | null
           payout_id: string
           reporting_category: string
           source_id: string | null
@@ -1267,7 +1266,6 @@ export type Database = {
           fee: number
           id: string
           net: number
-          payment_intent_id?: string | null
           payout_id: string
           reporting_category: string
           source_id?: string | null
@@ -1281,7 +1279,6 @@ export type Database = {
           fee?: number
           id?: string
           net?: number
-          payment_intent_id?: string | null
           payout_id?: string
           reporting_category?: string
           source_id?: string | null

@@ -121,7 +121,8 @@ const main = async () => {
   await run(
     "Payout",
     stripe.payouts.list({ created, limit: 100 }),
-    (payout: Stripe.Payout) => ingestPayout(deps, payout.id),
+    (payout: Stripe.Payout) =>
+      ingestPayout(deps, payout.id, { withTransactions: true }),
   );
 
   if (failures > 0) {

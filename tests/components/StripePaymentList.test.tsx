@@ -311,6 +311,7 @@ describe("StripePaymentList", () => {
   });
 
   it("CSV 出力で表示中（絞り込み後）の決済をダウンロードする", () => {
+    vi.useFakeTimers();
     const createObjectURL = vi.fn(() => "blob:csv");
     const revokeObjectURL = vi.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
@@ -325,8 +326,10 @@ describe("StripePaymentList", () => {
     );
     expect(click).toHaveBeenCalledTimes(1);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:csv");
     click.mockRestore();
+    vi.useRealTimers();
   });
 
   it("決済が無い月はその旨を表示する", () => {

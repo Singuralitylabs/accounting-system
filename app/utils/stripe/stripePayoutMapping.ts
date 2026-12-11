@@ -31,7 +31,6 @@ export type StripePayoutTransactionRow = {
   net: number;
   source_id: string | null;
   charge_id: string | null;
-  payment_intent_id: string | null;
   description: string | null;
   transacted_at: string;
 };
@@ -63,38 +62,13 @@ export const payoutToRow = (payout: Stripe.Payout): StripePayoutRow => {
 export const canListPayoutTransactions = (payout: Stripe.Payout): boolean =>
   payout.automatic && payout.reconciliation_status === "completed";
 
-type SourceObject = {
-  id: string;
-  object?: string;
-  charge?: unknown;
-  payment_intent?: unknown;
-};
+// Charges (and "payment" objects of some payment methods, py_) are the charge of the payment; other
+// sources (refunds, disputes, ...) are linked to their payment at read time through stripe_refunds /
+// stripe_disputes. Sources are deliberately not expanded: expansion fails the whole list call when the
+// restricted key cannot read one of the source types, and makes the pages slow.
+const CHARGE_SOURCE_PATTERN = /^(ch|py)_/;
 
-const asSourceObject = (
-  source: Stripe.BalanceTransaction["source"],
-): SourceObject | null =>
-  source && typeof source !== "string" ? (source as SourceObject) : null;
-
-// The charge / PaymentIntent the transaction belongs to, from the expanded source: a charge (or a
-// "payment" for some payment methods) is itself the charge; a refund / dispute points to one.
-const linkedIds = (source: SourceObject | null) => {
-  if (!source) return { chargeId: null, paymentIntentId: null };
-  const asId = (value: unknown) =>
-    expandableId(value as string | { id: string } | null | undefined);
-  if (source.object === "charge") {
-    return {
-      chargeId: source.id,
-      paymentIntentId: asId(source.payment_intent),
-    };
-  }
-  return {
-    chargeId: asId(source.charge),
-    paymentIntentId: asId(source.payment_intent),
-  };
-};
-
-// `transactions` must have `source` expanded. The payout's own transaction is left out: it is the
-// transfer itself, not part of the breakdown.
+// The payout's own transaction is left out: it is the transfer itself, not part of the breakdown.
 export const payoutTransactionsToRows = (
   payout: Stripe.Payout,
   transactions: Stripe.BalanceTransaction[],
@@ -108,8 +82,7 @@ export const payoutTransactionsToRows = (
     )
     .map((bt) => {
       assertSupportedCurrency(bt.currency, `BalanceTransaction ${bt.id}`);
-      const source = asSourceObject(bt.source);
-      const { chargeId, paymentIntentId } = linkedIds(source);
+      const sourceId = expandableId(bt.source);
       return {
         id: bt.id,
         type: bt.type,
@@ -117,9 +90,9 @@ export const payoutTransactionsToRows = (
         amount: bt.amount,
         fee: bt.fee,
         net: bt.net,
-        source_id: expandableId(bt.source),
-        charge_id: chargeId,
-        payment_intent_id: paymentIntentId,
+        source_id: sourceId,
+        charge_id:
+          sourceId && CHARGE_SOURCE_PATTERN.test(sourceId) ? sourceId : null,
         description: bt.description ?? null,
         transacted_at: unixToIso(bt.created),
       };

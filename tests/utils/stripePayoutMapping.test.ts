@@ -47,7 +47,7 @@ describe("canListPayoutTransactions", () => {
 });
 
 describe("payoutTransactionsToRows", () => {
-  it("入金自身の取引を除き、決済・返金を Charge と PaymentIntent に紐づける", () => {
+  it("入金自身の取引を除き、決済の取引だけ Charge の ID を持つ", () => {
     const rows = payoutTransactionsToRows(payout(), payoutTransactions());
     expect(rows.map((r) => r.id)).toEqual(["txn_1", "txn_re", "txn_adj"]);
     expect(rows[0]).toEqual({
@@ -59,32 +59,22 @@ describe("payoutTransactionsToRows", () => {
       net: 4820,
       source_id: "ch_1",
       charge_id: "ch_1",
-      payment_intent_id: "pi_1",
       description: null,
       transacted_at: "2026-12-01T01:00:00.000Z",
     });
-    expect(rows[1]).toMatchObject({
-      source_id: "re_1",
-      charge_id: "ch_1",
-      payment_intent_id: "pi_1",
-    });
+    expect(rows[1]).toMatchObject({ source_id: "re_1", charge_id: null });
     expect(rows[2]).toMatchObject({
       source_id: "adj_1",
       charge_id: null,
-      payment_intent_id: null,
       description: "調整",
     });
   });
 
-  it("source が展開されていなければ ID だけを残す", () => {
+  it("一部の決済手段の payment（py_）も Charge として扱う", () => {
     const [row] = payoutTransactionsToRows(payout(), [
-      balanceTransaction({ source: "ch_9" }),
+      balanceTransaction({ type: "payment", source: "py_9" }),
     ]);
-    expect(row).toMatchObject({
-      source_id: "ch_9",
-      charge_id: null,
-      payment_intent_id: null,
-    });
+    expect(row).toMatchObject({ source_id: "py_9", charge_id: "py_9" });
   });
 
   it("JPY 以外の取引が含まれていれば取り込まない", () => {

@@ -98,6 +98,6 @@ export const createStripeGateway = (
 
   listPayoutTransactions: (payoutId) =>
     stripe.balanceTransactions
-      .list({ payout: payoutId, limit: 100, expand: ["data.source"] })
+      .list({ payout: payoutId, limit: 100 })
       .autoPagingToArray({ limit: 10000 }),
 });

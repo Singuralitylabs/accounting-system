@@ -40,7 +40,6 @@ const payout: StripePayoutListRow = {
       net: 4820,
       source_id: "ch_1",
       charge_id: "ch_1",
-      payment_intent_id: "pi_1",
       description: null,
       transacted_at: "2026-12-01T01:00:00+00:00",
     },
@@ -54,7 +53,6 @@ const payout: StripePayoutListRow = {
       net: -100,
       source_id: "adj_1",
       charge_id: null,
-      payment_intent_id: null,
       description: "残高の調整",
       transacted_at: "2026-12-02T01:00:00+00:00",
     },
@@ -65,7 +63,6 @@ const linkedPayments: StripePayoutLinkedPayment[] = [
   {
     id: 1,
     charge_id: "ch_1",
-    payment_intent_id: "pi_1",
     customer_name: "山田 花子",
     stripe_payment_items: [{ line_no: 0, name: "プログラミング体験会支援" }],
   },
@@ -82,6 +79,7 @@ describe("StripePayoutList", () => {
         month="2027-01"
         payouts={[payout]}
         linkedPayments={linkedPayments}
+        sourceLinks={[]}
       />,
     );
     expect(screen.getByText("入金日 2027/01/01")).toBeInTheDocument();
@@ -119,6 +117,7 @@ describe("StripePayoutList", () => {
           { ...payout, amount: 1 },
         ]}
         linkedPayments={linkedPayments}
+        sourceLinks={[]}
       />,
     );
     expect(
@@ -129,9 +128,88 @@ describe("StripePayoutList", () => {
     ).toBeInTheDocument();
   });
 
+  it("失敗した入金は月の合計に含めず、内訳が作られない旨を表示する", () => {
+    renderWithMantine(
+      <StripePayoutList
+        month="2027-01"
+        payouts={[
+          payout,
+          {
+            ...payout,
+            id: "po_failed",
+            amount: 9000,
+            status: "failed",
+            failure_message: "口座が見つかりません",
+            transactions: [],
+            transactions_synced_at: null,
+          },
+        ]}
+        linkedPayments={linkedPayments}
+        sourceLinks={[]}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "この月の合計（入金 1 件、入金額 ￥4,720。失敗・取り消しの入金を除く）",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("失敗の理由: 口座が見つかりません"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Stripe がこの入金の内訳を作成しないため/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Stripe が入金の照合を終えると/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("返金の取引は返金を通じて元の決済の顧客名・項目名を表示する", () => {
+    renderWithMantine(
+      <StripePayoutList
+        month="2027-01"
+        payouts={[
+          {
+            ...payout,
+            amount: -400,
+            transactions: [
+              {
+                ...payout.transactions[0],
+                id: "txn_re",
+                type: "refund",
+                reporting_category: "refund",
+                amount: -400,
+                fee: 0,
+                net: -400,
+                source_id: "re_1",
+                charge_id: null,
+              },
+            ],
+          },
+        ]}
+        linkedPayments={linkedPayments}
+        sourceLinks={[{ id: "re_1", payment_id: 1 }]}
+      />,
+    );
+    const table = screen.getByRole("table", {
+      name: "2027/01/01 の入金の内訳",
+    });
+    const row = within(table).getAllByRole("row")[1];
+    expect(within(row).getByText("返金")).toBeInTheDocument();
+    expect(within(row).getByText("山田 花子")).toBeInTheDocument();
+    expect(
+      within(row).getByText("プログラミング体験会支援"),
+    ).toBeInTheDocument();
+  });
+
   it("入金の無い月はその旨を表示し、月を変えると入金タブのまま移動する", () => {
     renderWithMantine(
-      <StripePayoutList month="2027-01" payouts={[]} linkedPayments={[]} />,
+      <StripePayoutList
+        month="2027-01"
+        payouts={[]}
+        linkedPayments={[]}
+        sourceLinks={[]}
+      />,
     );
     expect(screen.getByText("この月の入金はありません。")).toBeInTheDocument();
     expect(

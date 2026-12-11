@@ -285,12 +285,35 @@ describe("checkoutSessionTax / invoiceTax", () => {
     ).toBe(272);
   });
 
-  it("税額が無い・0 円なら null（画面で税込 10% として計算する）", () => {
+  it("Stripe が 0 円と計算した税額（非課税など）は 0 のまま保存する", () => {
+    expect(
+      checkoutSessionTax(
+        checkoutSession({
+          automatic_tax: { enabled: true },
+          total_details: { amount_tax: 0 },
+        }),
+      ),
+    ).toBe(0);
+    expect(invoiceTax(invoice({ total_taxes: [{ amount: 0 }] }))).toBe(0);
+  });
+
+  it("Stripe が税額を計算していなければ null（画面で税込 10% として計算する）", () => {
     expect(checkoutSessionTax(checkoutSession())).toBeNull();
     expect(
       checkoutSessionTax(checkoutSession({ total_details: { amount_tax: 0 } })),
     ).toBeNull();
     expect(invoiceTax(invoice())).toBeNull();
     expect(invoiceTax(invoice({ total_taxes: [] }))).toBeNull();
+  });
+
+  it("Stripe 外の支払いを含む請求書は税額を保存しない（決済額と対応しないため）", () => {
+    expect(
+      invoiceTax(
+        invoice({
+          total_taxes: [{ amount: 272 }],
+          amount_paid_off_stripe: 1000,
+        }),
+      ),
+    ).toBeNull();
   });
 });
