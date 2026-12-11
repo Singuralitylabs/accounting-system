@@ -2,7 +2,7 @@
 -- writes only via service role), upsert_stripe_payout, and stripe_payments.tax in upsert_stripe_payment.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(30);
+SELECT plan(33);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -126,7 +126,14 @@ SELECT throws_ok(
 
 -- ===== admin =====
 SELECT set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', true);
+SELECT is((SELECT count(*) FROM public.stripe_payouts)::int, 1, 'admin は入金を閲覧できる');
 SELECT is((SELECT count(*) FROM public.stripe_payout_transactions)::int, 1, 'admin は入金の内訳を閲覧できる');
+SELECT throws_ok(
+  $$UPDATE public.stripe_payouts SET amount = 1$$,
+  '42501', NULL, 'admin は入金を更新できない');
+SELECT throws_ok(
+  $$DELETE FROM public.stripe_payout_transactions$$,
+  '42501', NULL, 'admin は入金の内訳を削除できない');
 
 -- ===== teamleader (public + flag) =====
 SELECT set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);

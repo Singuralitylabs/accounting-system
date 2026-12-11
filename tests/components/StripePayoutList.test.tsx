@@ -9,10 +9,11 @@ import type {
 import { renderWithMantine } from "../testUtils/renderWithMantine";
 
 const mockPush = vi.fn();
+let mockSearch = "tab=payouts";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
   usePathname: () => "/stripe-payments",
-  useSearchParams: () => new URLSearchParams("tab=payouts"),
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 
 const payout: StripePayoutListRow = {
@@ -71,6 +72,7 @@ const linkedPayments: StripePayoutLinkedPayment[] = [
 describe("StripePayoutList", () => {
   beforeEach(() => {
     mockPush.mockClear();
+    mockSearch = "tab=payouts";
   });
 
   it("入金ごとに手数料・調整の内訳と取引の明細を表示する", () => {
@@ -126,6 +128,9 @@ describe("StripePayoutList", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(/内訳の合計が入金額と一致しません/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/内訳を取得できていない入金 1 件は/),
     ).toBeInTheDocument();
   });
 
@@ -255,6 +260,22 @@ describe("StripePayoutList", () => {
     fireEvent.click(screen.getByRole("button", { name: "前月" }));
     expect(mockPush).toHaveBeenCalledWith(
       "/stripe-payments?tab=payouts&month=2026-12",
+    );
+  });
+
+  it("月を変えても決済一覧の項目名・表示の指定を引き継ぐ", () => {
+    mockSearch = "tab=payouts&month=2027-01&item=A&view=items";
+    renderWithMantine(
+      <StripePayoutList
+        month="2027-01"
+        payouts={[]}
+        linkedPayments={[]}
+        sourceLinks={[]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "前月" }));
+    expect(mockPush).toHaveBeenCalledWith(
+      "/stripe-payments?tab=payouts&month=2026-12&item=A&view=items",
     );
   });
 });

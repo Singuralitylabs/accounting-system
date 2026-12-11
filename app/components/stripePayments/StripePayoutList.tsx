@@ -10,7 +10,7 @@ import {
   Table,
   Text,
 } from "@mantine/core";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { formatCurrency, formatDateTimeToJp } from "@/app/utils/formatter";
 import { downloadCsv } from "@/app/utils/csv";
@@ -207,6 +207,7 @@ const StripePayoutList = ({
 }: Props) => {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const index = useMemo(
     () => buildPayoutPaymentIndex(linkedPayments, sourceLinks),
     [linkedPayments, sourceLinks],
@@ -217,12 +218,18 @@ const StripePayoutList = ({
     [deposited],
   );
   const payoutTotal = deposited.reduce((sum, p) => sum + p.amount, 0);
+  // Deposited payouts whose breakdown is missing make the tiles fall short of the header total.
+  const withoutBreakdown = deposited.filter(
+    (p) => payoutDetailState(p) !== "complete" && p.transactions.length === 0,
+  ).length;
 
   const handleMonthChange = (selected: string | null) => {
     if (!selected || selected === month) return;
-    router.push(
-      `${pathname}?${new URLSearchParams({ tab: "payouts", month: selected })}`,
-    );
+    // Keep the list tab's ?item= / ?view= so they survive a trip through this tab.
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", "payouts");
+    params.set("month", selected);
+    router.push(`${pathname}?${params.toString()}`);
   };
 
   return (
@@ -269,6 +276,12 @@ const StripePayoutList = ({
           </Text>
           <div className="mb-6">
             <BreakdownTiles breakdown={total} />
+            {withoutBreakdown > 0 && (
+              <Text size="xs" c="orange.8" mt="xs">
+                内訳を取得できていない入金 {withoutBreakdown}{" "}
+                件は、内訳の合計に含まれていません。
+              </Text>
+            )}
           </div>
           {payouts.map((payout) => (
             <PayoutCard key={payout.id} payout={payout} index={index} />
