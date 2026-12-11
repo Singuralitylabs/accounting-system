@@ -190,9 +190,9 @@ Stripe の決済を Webhook で `stripe_*` テーブルに取り込む（仕様:
 
 Stripe ダッシュボードの「開発者」→「API キー」→「制限付きのキーを作成」で、次のリソースを**読み取り**のみ許可したキーを作る（書き込み権限は付けない）。
 
-- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices、Balance（残高取引。手数料と入金の内訳の取得に使う）、Payouts（入金）
+- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices、Balance（残高取引。手数料と入金の内訳の取得に使う）、Payouts（入金）、Balance transaction sources（「残高取引のソース」。ダッシュボードにこの項目がある場合。入金の内訳の一覧取得に必要なことがある）
 
-Payouts は入金の取り込み（migration 49）で追加した。既存のキーに後から権限を足す場合は、キーの編集で Payouts の読み取りを許可する（キーの値は変わらない）。
+Payouts と Balance transaction sources は入金の取り込み（migration 49）で追加した。既存のキーに後から権限を足す場合は、キーの編集で読み取りを許可する（キーの値は変わらない）。
 
 ダッシュボード上の名称は変わることがある。テストモードで「2. ローカルで試す」を行い、権限エラー（`stripe_events` の `error_message` に permission などと出る）が無いことを確認してから本番のキーを作る。
 
@@ -211,6 +211,8 @@ stripe events resend evt_...                 # 再送しても重複しないこ
 ```
 
 経理担当者か管理者でログインし、`/stripe-payments` に表示されることを確認する。
+
+入金の内訳の取得はテストモードでも Webhook では再現しにくい（照合済みの自動入金が必要）ため、照合済みの入金があるテストアカウントで `yarn stripe:backfill --since <入金の作成日>` を実行し、権限エラーが出ないこと、「入金」タブに内訳が出ることを確認する。権限エラーになったらキーの権限（上記）を見直す。
 
 ### 3. Webhook エンドポイントの登録（ホスト環境）
 
