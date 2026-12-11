@@ -164,6 +164,26 @@ describe("StripePayoutList", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("手数料が 0 円の月は「-￥0」ではなく「￥0」と表示する", () => {
+    renderWithMantine(
+      <StripePayoutList
+        month="2027-01"
+        payouts={[
+          {
+            ...payout,
+            status: "in_transit",
+            transactions: [],
+            transactions_synced_at: null,
+          },
+        ]}
+        linkedPayments={[]}
+        sourceLinks={[]}
+      />,
+    );
+    expect(screen.queryByText("-￥0")).not.toBeInTheDocument();
+    expect(screen.getAllByText("￥0").length).toBeGreaterThan(0);
+  });
+
   it("返金の取引は返金を通じて元の決済の顧客名・項目名を表示する", () => {
     renderWithMantine(
       <StripePayoutList

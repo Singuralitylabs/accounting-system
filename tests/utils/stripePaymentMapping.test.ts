@@ -281,7 +281,13 @@ describe("checkoutSessionTax / invoiceTax", () => {
       ),
     ).toBe(454);
     expect(
-      invoiceTax(invoice({ total_taxes: [{ amount: 200 }, { amount: 72 }] })),
+      invoiceTax(
+        invoice({
+          total: 3000,
+          total_taxes: [{ amount: 200 }, { amount: 72 }],
+        }),
+        3000,
+      ),
     ).toBe(272);
   });
 
@@ -294,7 +300,9 @@ describe("checkoutSessionTax / invoiceTax", () => {
         }),
       ),
     ).toBe(0);
-    expect(invoiceTax(invoice({ total_taxes: [{ amount: 0 }] }))).toBe(0);
+    expect(
+      invoiceTax(invoice({ total: 3000, total_taxes: [{ amount: 0 }] }), 3000),
+    ).toBe(0);
   });
 
   it("Stripe が税額を計算していなければ null（画面で税込 10% として計算する）", () => {
@@ -302,16 +310,24 @@ describe("checkoutSessionTax / invoiceTax", () => {
     expect(
       checkoutSessionTax(checkoutSession({ total_details: { amount_tax: 0 } })),
     ).toBeNull();
-    expect(invoiceTax(invoice())).toBeNull();
-    expect(invoiceTax(invoice({ total_taxes: [] }))).toBeNull();
+    expect(invoiceTax(invoice({ total: 3000 }), 3000)).toBeNull();
+    expect(
+      invoiceTax(invoice({ total: 3000, total_taxes: [] }), 3000),
+    ).toBeNull();
   });
 
-  it("Stripe 外の支払いを含む請求書は税額を保存しない（決済額と対応しないため）", () => {
+  it("Stripe での支払額が請求額と異なる請求書（Stripe 外の支払い・残高充当）は税額を保存しない", () => {
+    const partly = invoice({ total: 11000, total_taxes: [{ amount: 1000 }] });
+    expect(invoiceTax(partly, 500)).toBeNull();
+    expect(invoiceTax(partly, 11000)).toBe(1000);
+  });
+
+  it("手動の 0% 税率で Stripe Tax を使わない Checkout は税込 10% の扱いになる", () => {
     expect(
-      invoiceTax(
-        invoice({
-          total_taxes: [{ amount: 272 }],
-          amount_paid_off_stripe: 1000,
+      checkoutSessionTax(
+        checkoutSession({
+          automatic_tax: { enabled: false },
+          total_details: { amount_tax: 0 },
         }),
       ),
     ).toBeNull();

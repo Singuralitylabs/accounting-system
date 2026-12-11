@@ -112,8 +112,10 @@ const productNameOfPrice = (price: Stripe.Price | null): string | null => {
     : null;
 };
 
-// Tax is stored only when Stripe actually computed it (Stripe Tax enabled, or tax rates applied); a
-// computed 0 (exempt) is kept as 0. Otherwise null, and the list assumes 10% tax-inclusive.
+// Tax is stored only when Stripe actually computed it; otherwise null, and the list assumes 10%
+// tax-inclusive. Checkout: Stripe Tax enabled (a computed 0 stays 0) or a positive tax. A manual 0%
+// tax rate without Stripe Tax cannot be told apart from "no tax rate" without expanding
+// total_details.breakdown (which needs another key permission), so it falls back to 10%.
 export const checkoutSessionTax = (
   session: Stripe.Checkout.Session,
 ): number | null => {
@@ -121,13 +123,15 @@ export const checkoutSessionTax = (
   return session.automatic_tax?.enabled || amountTax > 0 ? amountTax : null;
 };
 
-// An invoice partly paid outside Stripe stores only the Stripe-paid part as `amount`, which the
-// invoice's tax does not match; such invoices fall back to the 10% assumption.
-export const invoiceTax = (invoice: Stripe.Invoice): number | null => {
+// Invoice: any tax entry (a computed 0 stays 0). The tax describes the invoice total, so it is used
+// only when the stored Stripe-paid amount is that total; an invoice partly paid outside Stripe or by
+// customer credit balance falls back to the 10% assumption.
+export const invoiceTax = (
+  invoice: Stripe.Invoice,
+  storedAmount: number,
+): number | null => {
   const taxes = invoice.total_taxes ?? [];
-  if (taxes.length === 0 || (invoice.amount_paid_off_stripe ?? 0) > 0) {
-    return null;
-  }
+  if (taxes.length === 0 || storedAmount !== invoice.total) return null;
   return taxes.reduce((sum, tax) => sum + tax.amount, 0);
 };
 
@@ -253,7 +257,7 @@ export const invoiceToRecord = (
         invoice.customer_name || chargeCustomerName(first?.charge ?? null),
       amount,
       fee,
-      tax: invoiceTax(invoice),
+      tax: invoiceTax(invoice, amount),
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(paidAt),
       livemode: invoice.livemode,

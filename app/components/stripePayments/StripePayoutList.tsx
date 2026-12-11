@@ -65,7 +65,11 @@ const BreakdownTiles = ({ breakdown }: { breakdown: PayoutBreakdown }) => (
     <Tile label="決済額" value={formatCurrency(breakdown.charges)} />
     <Tile label="返金" value={formatCurrency(breakdown.refunds)} />
     <Tile label="チャージバック" value={formatCurrency(breakdown.disputes)} />
-    <Tile label="Stripe 手数料" value={formatCurrency(-breakdown.fees)} />
+    <Tile
+      label="Stripe 手数料"
+      // Avoid "-￥0": -0 formats with a minus sign.
+      value={formatCurrency(breakdown.fees === 0 ? 0 : -breakdown.fees)}
+    />
     <Tile label="調整・その他" value={formatCurrency(breakdown.adjustments)} />
     <Tile label="入金額（内訳の合計）" value={formatCurrency(breakdown.net)} />
   </SimpleGrid>
