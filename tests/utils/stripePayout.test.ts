@@ -161,13 +161,25 @@ describe("payoutDetailState", () => {
     expect(payoutDetailState(payoutRow({ amount: 9999 }))).toBe("mismatch");
   });
 
-  it("手動の入金は manual、内訳が未取得なら pending", () => {
+  it("手動の入金は manual、照合前で内訳が未取得なら pending", () => {
     expect(payoutDetailState(payoutRow({ automatic: false }))).toBe("manual");
+    expect(
+      payoutDetailState(
+        payoutRow({
+          transactions_synced_at: null,
+          transactions: [],
+          reconciliation_status: "in_progress",
+        }),
+      ),
+    ).toBe("pending");
+  });
+
+  it("照合済みなのに内訳が未取得なら unsynced（照合待ちとは表示しない）", () => {
     expect(
       payoutDetailState(
         payoutRow({ transactions_synced_at: null, transactions: [] }),
       ),
-    ).toBe("pending");
+    ).toBe("unsynced");
   });
 
   it("失敗・取り消し・照合対象外で内訳が未取得なら unavailable（照合待ちとは表示しない）", () => {

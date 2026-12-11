@@ -113,6 +113,7 @@ describe("StripePayoutList", () => {
             transactions: [],
             transactions_synced_at: null,
             status: "in_transit",
+            reconciliation_status: "in_progress",
           },
           { ...payout, amount: 1 },
         ]}
@@ -162,6 +163,22 @@ describe("StripePayoutList", () => {
     expect(
       screen.queryByText(/Stripe が入金の照合を終えると/),
     ).not.toBeInTheDocument();
+  });
+
+  it("照合済みで内訳が未取得の入金は取り込みの依頼を案内する", () => {
+    renderWithMantine(
+      <StripePayoutList
+        month="2027-01"
+        payouts={[
+          { ...payout, transactions: [], transactions_synced_at: null },
+        ]}
+        linkedPayments={[]}
+        sourceLinks={[]}
+      />,
+    );
+    expect(
+      screen.getByText(/開発者に取り込み（バックフィル）を依頼してください/),
+    ).toBeInTheDocument();
   });
 
   it("手数料が 0 円の月は「-￥0」ではなく「￥0」と表示する", () => {

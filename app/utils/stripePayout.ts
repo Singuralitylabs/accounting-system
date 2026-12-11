@@ -150,16 +150,23 @@ export type PayoutDetailState =
   // Stripe will not reconcile this payout (failed / canceled, or not applicable).
   | "unavailable"
   // Stripe has not reconciled the payout yet (the list comes with payout.reconciliation_completed).
-  | "pending";
+  | "pending"
+  // Reconciled, but the list was never fetched (reconciliation event missed); needs the backfill.
+  | "unsynced";
 
 export const payoutDetailState = (
   payout: StripePayoutListRow,
 ): PayoutDetailState => {
   if (!payout.automatic) return "manual";
   if (payout.transactions_synced_at === null) {
-    return !isDepositedPayout(payout) ||
+    if (
+      !isDepositedPayout(payout) ||
       payout.reconciliation_status === "not_applicable"
-      ? "unavailable"
+    ) {
+      return "unavailable";
+    }
+    return payout.reconciliation_status === "completed"
+      ? "unsynced"
       : "pending";
   }
   return payoutBreakdown(payout.transactions).net === payout.amount

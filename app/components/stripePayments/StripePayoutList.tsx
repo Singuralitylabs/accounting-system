@@ -80,6 +80,8 @@ const DETAIL_NOTES = {
   pending:
     "Stripe が入金の照合を終えると内訳が表示されます（通常は入金日の前後）。",
   unavailable: "Stripe がこの入金の内訳を作成しないため、内訳はありません。",
+  unsynced:
+    "内訳を取り込めていません。開発者に取り込み（バックフィル）を依頼してください。",
   mismatch:
     "内訳の合計が入金額と一致しません。Stripe ダッシュボードで入金の内訳を確認してください。",
 } as const;
@@ -134,7 +136,11 @@ const PayoutCard = ({
         </Text>
       )}
       {state !== "complete" && (
-        <Text size="sm" c={state === "mismatch" ? "red" : "dimmed"} mb="sm">
+        <Text
+          size="sm"
+          c={state === "mismatch" || state === "unsynced" ? "red" : "dimmed"}
+          mb="sm"
+        >
           {DETAIL_NOTES[state]}
         </Text>
       )}
