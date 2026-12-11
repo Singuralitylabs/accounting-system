@@ -8,6 +8,8 @@ import {
   paymentIntentToRecord,
   refundToRow,
   StripeUnsupportedPaymentError,
+  checkoutSessionTax,
+  invoiceTax,
 } from "@/app/utils/stripe/stripePaymentMapping";
 import {
   charge,
@@ -40,6 +42,7 @@ describe("checkoutSessionToRecord", () => {
       customer_name: "山田 花子",
       amount: 5000,
       fee: 180,
+      tax: null,
       currency: "jpy",
       paid_at: "2026-12-01T01:00:00.000Z",
       livemode: false,
@@ -267,5 +270,27 @@ describe("refundToRow / disputeToRow", () => {
     expect(() => refundToRow(refund({ currency: "usd" }), false)).toThrow(
       StripeUnsupportedPaymentError,
     );
+  });
+});
+
+describe("checkoutSessionTax / invoiceTax", () => {
+  it("Stripe が計算した税額を返す", () => {
+    expect(
+      checkoutSessionTax(
+        checkoutSession({ total_details: { amount_tax: 454 } }),
+      ),
+    ).toBe(454);
+    expect(
+      invoiceTax(invoice({ total_taxes: [{ amount: 200 }, { amount: 72 }] })),
+    ).toBe(272);
+  });
+
+  it("税額が無い・0 円なら null（画面で税込 10% として計算する）", () => {
+    expect(checkoutSessionTax(checkoutSession())).toBeNull();
+    expect(
+      checkoutSessionTax(checkoutSession({ total_details: { amount_tax: 0 } })),
+    ).toBeNull();
+    expect(invoiceTax(invoice())).toBeNull();
+    expect(invoiceTax(invoice({ total_taxes: [] }))).toBeNull();
   });
 });

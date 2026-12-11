@@ -1,7 +1,13 @@
 // Pure helpers for the Stripe payment list (/stripe-payments). Amounts are JPY integers.
 
 import type { Database } from "../lib/database.types";
-import { addMonths, currentJstMonth, isMonthKey } from "./formatter";
+import { buildCsv } from "./csv";
+import {
+  addMonths,
+  currentJstMonth,
+  formatDateTimeToJp,
+  isMonthKey,
+} from "./formatter";
 import {
   COUNTED_REFUND_STATUSES,
   STRIPE_NO_ITEM_NAME,
@@ -40,17 +46,27 @@ export const STRIPE_PAYMENT_KIND_LABELS: Record<string, string> = {
 // One definition: the list column and the item filter / per-item keys must show the same label.
 export const NO_ITEM_NAME_LABEL = STRIPE_NO_ITEM_NAME;
 
-export type StripePaymentTab = "list" | "unassigned" | "assignments";
+export type StripePaymentTab =
+  | "list"
+  | "payouts"
+  | "unassigned"
+  | "assignments";
 
 const ALL_STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] = [
   { value: "list", label: "決済一覧" },
+  { value: "payouts", label: "入金" },
   { value: "unassigned", label: "未振り分け" },
   { value: "assignments", label: "振り分け表" },
 ];
 
+const ROUTING_TABS: ReadonlySet<StripePaymentTab> = new Set<StripePaymentTab>([
+  "unassigned",
+  "assignments",
+]);
+
 export const STRIPE_PAYMENT_TABS = STRIPE_ROUTING_ENABLED
   ? ALL_STRIPE_PAYMENT_TABS
-  : ALL_STRIPE_PAYMENT_TABS.filter((tab) => tab.value === "list");
+  : ALL_STRIPE_PAYMENT_TABS.filter((tab) => !ROUTING_TABS.has(tab.value));
 
 export const resolveStripePaymentTab = (
   tabParam: string | null | undefined,
@@ -77,6 +93,17 @@ export const refundedAmount = (payment: StripePaymentListRow): number =>
   payment.stripe_refunds
     .filter((refund) => COUNTED_REFUND_STATUSES.has(refund.status))
     .reduce((sum, refund) => sum + refund.amount, 0);
+
+// Consumption tax of the payment amount (refunds not deducted): the tax Stripe computed when it has
+// one, otherwise the amount taken as 10% tax-inclusive, i.e. amount * 10 / 110 with fractions of a yen
+// truncated. amount / 11 is the same value and exact for integers in floating point.
+export const consumptionTax = (
+  payment: Pick<StripePaymentListRow, "amount" | "tax">,
+): number => payment.tax ?? Math.floor(payment.amount / 11);
+
+export const isStripeComputedTax = (
+  payment: Pick<StripePaymentListRow, "tax">,
+): boolean => payment.tax !== null;
 
 // Net = amount - fee - refunds. An unknown fee (NULL) counts as 0 here; the list shows it as "-".
 export const netAmount = (payment: StripePaymentListRow): number =>
@@ -120,6 +147,7 @@ export const filterStripePayments = (
 export type StripePaymentSummary = {
   count: number;
   amount: number;
+  tax: number;
   fee: number;
   refunded: number;
   net: number;
@@ -134,12 +162,21 @@ export const summarizeStripePayments = (
     (acc, payment) => ({
       count: acc.count + 1,
       amount: acc.amount + payment.amount,
+      tax: acc.tax + consumptionTax(payment),
       fee: acc.fee + (payment.fee ?? 0),
       refunded: acc.refunded + refundedAmount(payment),
       net: acc.net + netAmount(payment),
       unknownFeeCount: acc.unknownFeeCount + (payment.fee === null ? 1 : 0),
     }),
-    { count: 0, amount: 0, fee: 0, refunded: 0, net: 0, unknownFeeCount: 0 },
+    {
+      count: 0,
+      amount: 0,
+      tax: 0,
+      fee: 0,
+      refunded: 0,
+      net: 0,
+      unknownFeeCount: 0,
+    },
   );
 
 export type StripeItemSummary = StripePaymentSummary & { itemName: string };
@@ -176,3 +213,59 @@ export const stripeDashboardUrl = (
   }
   return null;
 };
+
+export type StripePaymentStatus = "paid" | "partially_refunded" | "refunded";
+
+export const stripePaymentStatus = (
+  payment: StripePaymentListRow,
+): StripePaymentStatus => {
+  const refunded = refundedAmount(payment);
+  if (refunded >= payment.amount && payment.amount > 0) return "refunded";
+  return refunded > 0 ? "partially_refunded" : "paid";
+};
+
+export const STRIPE_PAYMENT_STATUS_LABELS: Record<StripePaymentStatus, string> =
+  {
+    paid: "支払い済み",
+    partially_refunded: "一部返金",
+    refunded: "全額返金",
+  };
+
+export const STRIPE_PAYMENT_CSV_HEADER = [
+  "決済日時",
+  "顧客名",
+  "項目名",
+  "種別",
+  "決済額",
+  "消費税",
+  "消費税の算出",
+  "手数料",
+  "返金額",
+  "差引額",
+  "状態",
+  "チャージバック",
+  "テスト",
+  "Stripe ID",
+];
+
+// One row per payment, in the order given. An unknown fee is left empty (the list shows "-").
+export const stripePaymentsCsv = (payments: StripePaymentListRow[]): string =>
+  buildCsv(
+    STRIPE_PAYMENT_CSV_HEADER,
+    payments.map((payment) => [
+      formatDateTimeToJp(payment.paid_at),
+      payment.customer_name,
+      itemNames(payment).join(" / "),
+      STRIPE_PAYMENT_KIND_LABELS[payment.kind] ?? payment.kind,
+      payment.amount,
+      consumptionTax(payment),
+      isStripeComputedTax(payment) ? "Stripe" : "内税10%",
+      payment.fee,
+      refundedAmount(payment),
+      netAmount(payment),
+      STRIPE_PAYMENT_STATUS_LABELS[stripePaymentStatus(payment)],
+      payment.stripe_disputes.length > 0 ? "あり" : "",
+      payment.livemode ? "" : "テスト",
+      payment.payment_intent_id ?? payment.source_id,
+    ]),
+  );

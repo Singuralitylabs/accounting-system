@@ -7,6 +7,7 @@ import {
   type StripePaymentRepository,
 } from "@/app/utils/stripe/stripeEventProcessor";
 import type { StripePaymentRecord } from "@/app/utils/stripe/stripePaymentMapping";
+import type { StripePayoutRecord } from "@/app/utils/stripe/stripePayoutMapping";
 import {
   charge,
   checkoutLineItem,
@@ -15,6 +16,8 @@ import {
   invoice,
   invoiceLine,
   paymentIntent,
+  payout,
+  payoutTransactions,
   refund,
 } from "./stripeTestFixtures";
 
@@ -35,6 +38,7 @@ const createFakeRepo = () => {
   >();
   const refunds = new Map<string, { paymentId: number }>();
   const disputes = new Map<string, { paymentId: number }>();
+  const payouts = new Map<string, StripePayoutRecord>();
   let nextId = 1;
   const repo: StripePaymentRepository = {
     upsertPayment: vi.fn(async (record: StripePaymentRecord) => {
@@ -62,8 +66,16 @@ const createFakeRepo = () => {
     upsertDispute: vi.fn(async (paymentId, row) => {
       disputes.set(row.id, { paymentId });
     }),
+    upsertPayout: vi.fn(async (record: StripePayoutRecord) => {
+      // Mirrors upsert_stripe_payout: null transactions keep the stored list.
+      const stored = payouts.get(record.payout.id);
+      payouts.set(record.payout.id, {
+        payout: record.payout,
+        transactions: record.transactions ?? stored?.transactions ?? null,
+      });
+    }),
   };
-  return { repo, payments, refunds, disputes };
+  return { repo, payments, refunds, disputes, payouts };
 };
 
 const createFakeStripe = (
@@ -81,6 +93,8 @@ const createFakeStripe = (
   listRefundsForCharge: vi.fn(async () => [refund()]),
   retrieveRefund: vi.fn(async () => refund()),
   retrieveDispute: vi.fn(async () => dispute()),
+  retrievePayout: vi.fn(async () => payout()),
+  listPayoutTransactions: vi.fn(async () => payoutTransactions()),
   ...overrides,
 });
 
@@ -281,6 +295,54 @@ describe("processStripeEvent", () => {
     await processStripeEvent(deps, event("refund.created", "re_1"));
     expect(fake.payments.size).toBe(1);
     expect(fake.refunds.get("re_1")).toEqual({ paymentId: 1 });
+  });
+
+  it("照合済みの自動入金は入金と内訳（入金自身の取引を除く）を保存する", async () => {
+    const stripe = createFakeStripe();
+    const result = await processStripeEvent(
+      { stripe, repo: fake.repo },
+      event("payout.reconciliation_completed", "po_1"),
+    );
+    expect(result.status).toBe("processed");
+    expect(stripe.listPayoutTransactions).toHaveBeenCalledWith("po_1");
+    const stored = fake.payouts.get("po_1");
+    expect(stored?.payout.amount).toBe(4320);
+    expect(stored?.transactions?.map((t) => t.id)).toEqual([
+      "txn_1",
+      "txn_re",
+      "txn_adj",
+    ]);
+  });
+
+  it("照合前の入金は内訳を取得せず、保存済みの内訳を残す", async () => {
+    const deps = { stripe: createFakeStripe(), repo: fake.repo };
+    await processStripeEvent(
+      deps,
+      event("payout.reconciliation_completed", "po_1"),
+    );
+    const pending = createFakeStripe({
+      retrievePayout: vi.fn(async () =>
+        payout({ status: "paid", reconciliation_status: "in_progress" }),
+      ),
+    });
+    await processStripeEvent(
+      { stripe: pending, repo: fake.repo },
+      event("payout.updated", "po_1"),
+    );
+    expect(pending.listPayoutTransactions).not.toHaveBeenCalled();
+    expect(fake.payouts.get("po_1")?.transactions).toHaveLength(3);
+  });
+
+  it("手動の入金は内訳を取得しない", async () => {
+    const stripe = createFakeStripe({
+      retrievePayout: vi.fn(async () => payout({ automatic: false })),
+    });
+    await processStripeEvent(
+      { stripe, repo: fake.repo },
+      event("payout.paid", "po_1"),
+    );
+    expect(stripe.listPayoutTransactions).not.toHaveBeenCalled();
+    expect(fake.payouts.get("po_1")?.transactions).toBeNull();
   });
 
   it("対象外のイベントは ignored を返す", async () => {

@@ -45,3 +45,21 @@ describe("findCheckoutSessionIdByPaymentIntent", () => {
     ).resolves.toBeNull();
   });
 });
+
+describe("listPayoutTransactions", () => {
+  it("入金に含まれる残高取引を source を展開して全件取得する", async () => {
+    const transactions = [{ id: "txn_1" }];
+    const list = vi.fn(() => ({
+      autoPagingToArray: async () => transactions,
+    }));
+    const stripe = { balanceTransactions: { list } } as unknown as Stripe;
+    await expect(
+      createStripeGateway(stripe).listPayoutTransactions("po_1"),
+    ).resolves.toBe(transactions);
+    expect(list).toHaveBeenCalledWith({
+      payout: "po_1",
+      limit: 100,
+      expand: ["data.source"],
+    });
+  });
+});

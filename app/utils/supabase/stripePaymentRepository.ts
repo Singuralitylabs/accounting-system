@@ -78,6 +78,14 @@ export const createStripePaymentRepository = (
       .upsert({ ...row, payment_id: paymentId }, { onConflict: "id" });
     if (error) fail("Stripe チャージバックの保存", error);
   },
+
+  upsertPayout: async ({ payout, transactions }) => {
+    const { error } = await supabase.rpc("upsert_stripe_payout", {
+      p_payout: payout,
+      p_transactions: transactions,
+    });
+    if (error) fail("Stripe 入金の保存", error);
+  },
 });
 
 // Status of an already-received event, or null when it is new.

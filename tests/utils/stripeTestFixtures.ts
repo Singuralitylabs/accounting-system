@@ -120,3 +120,77 @@ export const dispute = (overrides: Record<string, unknown> = {}) =>
     livemode: false,
     ...overrides,
   }) as unknown as Stripe.Dispute;
+
+// 2027-01-01 09:00:00 JST
+export const PAYOUT_ARRIVAL = 1798761600;
+
+export const payout = (overrides: Record<string, unknown> = {}) =>
+  ({
+    id: "po_1",
+    object: "payout",
+    amount: 4320,
+    currency: "jpy",
+    status: "paid",
+    automatic: true,
+    reconciliation_status: "completed",
+    arrival_date: PAYOUT_ARRIVAL,
+    created: PAYOUT_ARRIVAL - 86400,
+    failure_message: null,
+    balance_transaction: "txn_po",
+    livemode: false,
+    ...overrides,
+  }) as unknown as Stripe.Payout;
+
+export const balanceTransaction = (overrides: Record<string, unknown> = {}) =>
+  ({
+    id: "txn_1",
+    object: "balance_transaction",
+    type: "charge",
+    reporting_category: "charge",
+    amount: 5000,
+    fee: 180,
+    net: 4820,
+    currency: "jpy",
+    description: null,
+    created: PAID_AT,
+    source: { id: "ch_1", object: "charge", payment_intent: "pi_1" },
+    ...overrides,
+  }) as unknown as Stripe.BalanceTransaction;
+
+// A charge, a refund of it and an adjustment; the payout's own transaction is listed too, as Stripe does.
+export const payoutTransactions = () => [
+  balanceTransaction(),
+  balanceTransaction({
+    id: "txn_re",
+    type: "refund",
+    reporting_category: "refund",
+    amount: -400,
+    fee: 0,
+    net: -400,
+    source: {
+      id: "re_1",
+      object: "refund",
+      charge: "ch_1",
+      payment_intent: "pi_1",
+    },
+  }),
+  balanceTransaction({
+    id: "txn_adj",
+    type: "adjustment",
+    reporting_category: "other_adjustment",
+    amount: -100,
+    fee: 0,
+    net: -100,
+    description: "調整",
+    source: { id: "adj_1", object: "adjustment" },
+  }),
+  balanceTransaction({
+    id: "txn_po",
+    type: "payout",
+    reporting_category: "payout",
+    amount: -4320,
+    fee: 0,
+    net: -4320,
+    source: "po_1",
+  }),
+];

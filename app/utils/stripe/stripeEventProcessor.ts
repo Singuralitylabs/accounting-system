@@ -25,6 +25,12 @@ import {
   type StripePaymentRecord,
   type StripeRefundRow,
 } from "./stripePaymentMapping";
+import {
+  canListPayoutTransactions,
+  payoutToRow,
+  payoutTransactionsToRows,
+  type StripePayoutRecord,
+} from "./stripePayoutMapping";
 
 export type StripeGateway = {
   retrieveCheckoutSession(id: string): Promise<Stripe.Checkout.Session>;
@@ -43,6 +49,11 @@ export type StripeGateway = {
   listRefundsForCharge(chargeId: string): Promise<Stripe.Refund[]>;
   retrieveRefund(id: string): Promise<Stripe.Refund>;
   retrieveDispute(id: string): Promise<Stripe.Dispute>;
+  retrievePayout(id: string): Promise<Stripe.Payout>;
+  // Balance transactions settled by an automatic payout, with `source` expanded.
+  listPayoutTransactions(
+    payoutId: string,
+  ): Promise<Stripe.BalanceTransaction[]>;
 };
 
 export type StripePaymentRepository = {
@@ -53,6 +64,7 @@ export type StripePaymentRepository = {
   }): Promise<number | null>;
   upsertRefund(paymentId: number, row: StripeRefundRow): Promise<void>;
   upsertDispute(paymentId: number, row: StripeDisputeRow): Promise<void>;
+  upsertPayout(record: StripePayoutRecord): Promise<void>;
 };
 
 export type ProcessResult =
@@ -231,6 +243,24 @@ export const ingestDispute = async (
   return { status: "processed" };
 };
 
+// Every payout event re-reads the payout; the transaction list is (re)fetched once Stripe has
+// reconciled the payout, so payout.reconciliation_completed and any later event fill it in.
+export const ingestPayout = async (
+  deps: Deps,
+  payoutId: string,
+): Promise<ProcessResult> => {
+  const payout = await deps.stripe.retrievePayout(payoutId);
+  const row = payoutToRow(payout);
+  const transactions = canListPayoutTransactions(payout)
+    ? payoutTransactionsToRows(
+        payout,
+        await deps.stripe.listPayoutTransactions(payout.id),
+      )
+    : null;
+  await deps.repo.upsertPayout({ payout: row, transactions });
+  return { status: "processed" };
+};
+
 const objectId = (event: Stripe.Event): string =>
   (event.data.object as { id: string }).id;
 
@@ -275,6 +305,13 @@ export const processStripeEvent = async (
     case "charge.dispute.updated":
     case "charge.dispute.closed":
       return ingestDispute(deps, objectId(event));
+    case "payout.created":
+    case "payout.updated":
+    case "payout.paid":
+    case "payout.failed":
+    case "payout.canceled":
+    case "payout.reconciliation_completed":
+      return ingestPayout(deps, objectId(event));
     default:
       return { status: "ignored", message: `未対応のイベント ${event.type}` };
   }

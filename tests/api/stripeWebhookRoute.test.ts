@@ -46,6 +46,8 @@ const gateway = (): StripeGateway => ({
   listRefundsForCharge: vi.fn(),
   retrieveRefund: vi.fn(),
   retrieveDispute: vi.fn(),
+  retrievePayout: vi.fn(),
+  listPayoutTransactions: vi.fn(),
 });
 
 const createProcessing = (
@@ -58,6 +60,7 @@ const createProcessing = (
     findPaymentId: vi.fn(async () => null),
     upsertRefund: vi.fn(),
     upsertDispute: vi.fn(),
+    upsertPayout: vi.fn(),
   },
   getEventStatus: vi.fn(async () => null),
   recordEvent: vi.fn(async () => {}),

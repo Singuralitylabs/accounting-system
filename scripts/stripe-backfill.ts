@@ -1,4 +1,4 @@
-// One-off import of past Stripe payments, refunds and disputes into stripe_* tables, through the same
+// One-off import of past Stripe payments, refunds, disputes and payouts into stripe_* tables, through the same
 // ingestion code as the webhook (so re-running is safe: every write is an upsert).
 //
 // Usage (docs/setup.md):
@@ -14,6 +14,7 @@ import {
   ingestDispute,
   ingestInvoice,
   ingestPaymentIntent,
+  ingestPayout,
   ingestRefund,
 } from "../app/utils/stripe/stripeEventProcessor";
 import {
@@ -116,6 +117,11 @@ const main = async () => {
     "Dispute",
     stripe.disputes.list({ created, limit: 100 }),
     (dispute: Stripe.Dispute) => ingestDispute(deps, dispute.id),
+  );
+  await run(
+    "Payout",
+    stripe.payouts.list({ created, limit: 100 }),
+    (payout: Stripe.Payout) => ingestPayout(deps, payout.id),
   );
 
   if (failures > 0) {

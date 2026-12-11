@@ -24,6 +24,8 @@ export type StripePaymentRow = {
   customer_name: string | null;
   amount: number;
   fee: number | null;
+  // Tax computed by Stripe; null = none (the list then assumes 10% tax-inclusive).
+  tax: number | null;
   currency: string;
   paid_at: string; // ISO 8601
   livemode: boolean;
@@ -110,6 +112,19 @@ const productNameOfPrice = (price: Stripe.Price | null): string | null => {
     : null;
 };
 
+// Zero means Stripe computed no tax (no tax rates set), which is stored as "none" like a missing value.
+const positiveOrNull = (value: number | null | undefined): number | null =>
+  value != null && value > 0 ? value : null;
+
+export const checkoutSessionTax = (
+  session: Stripe.Checkout.Session,
+): number | null => positiveOrNull(session.total_details?.amount_tax);
+
+export const invoiceTax = (invoice: Stripe.Invoice): number | null =>
+  positiveOrNull(
+    (invoice.total_taxes ?? []).reduce((sum, tax) => sum + tax.amount, 0),
+  );
+
 export const checkoutLineItemsToRows = (
   lineItems: Stripe.LineItem[],
 ): StripePaymentItemRow[] =>
@@ -166,6 +181,7 @@ export const checkoutSessionToRecord = (
         session.customer_details?.name || chargeCustomerName(charge),
       amount: session.amount_total ?? 0,
       fee: chargeFee(charge),
+      tax: checkoutSessionTax(session),
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(charge?.created ?? session.created),
       livemode: session.livemode,
@@ -231,6 +247,7 @@ export const invoiceToRecord = (
         invoice.customer_name || chargeCustomerName(first?.charge ?? null),
       amount,
       fee,
+      tax: invoiceTax(invoice),
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(paidAt),
       livemode: invoice.livemode,
@@ -265,6 +282,7 @@ export const paymentIntentToRecord = (
       customer_name: chargeCustomerName(charge),
       amount: paymentIntent.amount_received,
       fee: chargeFee(charge),
+      tax: null,
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(charge?.created ?? paymentIntent.created),
       livemode: paymentIntent.livemode,

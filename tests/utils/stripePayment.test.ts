@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  consumptionTax,
+  STRIPE_PAYMENT_CSV_HEADER,
+  stripePaymentsCsv,
   STRIPE_PAYMENT_TABS,
   resolveStripePaymentTab,
   DEFAULT_STRIPE_PAYMENT_FILTERS,
@@ -33,6 +36,7 @@ const payment = (
   customer_name: "山田",
   amount: 5000,
   fee: 180,
+  tax: null,
   currency: "jpy",
   paid_at: "2026-12-01T01:00:00+00:00",
   livemode: false,
@@ -176,6 +180,8 @@ describe("summarizeStripePayments", () => {
     ).toEqual({
       count: 2,
       amount: 8000,
+      // 5000 / 11 = 454 and 3000 / 11 = 272, fractions truncated.
+      tax: 726,
       fee: 180,
       refunded: 1000,
       net: 8000 - 180 - 1000,
@@ -266,6 +272,7 @@ describe("summarizeStripePaymentsByItem", () => {
         itemName: "月額会員",
         count: 2,
         amount: 6000,
+        tax: 544,
         fee: 200,
         refunded: 0,
         net: 5800,
@@ -275,6 +282,7 @@ describe("summarizeStripePaymentsByItem", () => {
         itemName: "体験会",
         count: 1,
         amount: 5000,
+        tax: 454,
         fee: 0,
         refunded: 1000,
         net: 4000,
@@ -291,10 +299,55 @@ describe("summarizeStripePaymentsByItem", () => {
 });
 
 describe("STRIPE_PAYMENT_TABS / resolveStripePaymentTab（振り分けを停止中）", () => {
-  it("決済一覧タブだけを出し、振り分けのタブの指定は決済一覧として扱う", () => {
-    expect(STRIPE_PAYMENT_TABS.map((tab) => tab.value)).toEqual(["list"]);
+  it("決済一覧と入金のタブだけを出し、振り分けのタブの指定は決済一覧として扱う", () => {
+    expect(STRIPE_PAYMENT_TABS.map((tab) => tab.value)).toEqual([
+      "list",
+      "payouts",
+    ]);
+    expect(resolveStripePaymentTab("payouts")).toBe("payouts");
     expect(resolveStripePaymentTab("unassigned")).toBe("list");
     expect(resolveStripePaymentTab("assignments")).toBe("list");
     expect(resolveStripePaymentTab(undefined)).toBe("list");
+  });
+});
+
+describe("consumptionTax", () => {
+  it("Stripe の税額が無ければ決済額を税込 10% として 1 円未満を切り捨てる", () => {
+    expect(consumptionTax({ amount: 5000, tax: null })).toBe(454);
+    expect(consumptionTax({ amount: 1100, tax: null })).toBe(100);
+    expect(consumptionTax({ amount: 10, tax: null })).toBe(0);
+    expect(consumptionTax({ amount: 0, tax: null })).toBe(0);
+  });
+
+  it("Stripe の税額があればそれを使う", () => {
+    expect(consumptionTax({ amount: 5000, tax: 370 })).toBe(370);
+  });
+});
+
+describe("stripePaymentsCsv", () => {
+  it("決済ごとに 1 行を出力し、未確定の手数料は空欄にする", () => {
+    const csv = stripePaymentsCsv([
+      payment({ tax: 370 }),
+      payment({
+        kind: "subscription",
+        amount: 3000,
+        fee: null,
+        payment_intent_id: null,
+        source_type: "invoice",
+        source_id: "in_1",
+        customer_name: "=cmd",
+        livemode: true,
+        stripe_refunds: [refundRow(3000)],
+      }),
+    ]);
+    const lines = csv.split("\r\n");
+    expect(lines[0]).toBe(STRIPE_PAYMENT_CSV_HEADER.join(","));
+    expect(lines[1]).toBe(
+      "2026/12/01 10:00,山田,プログラミング体験会支援,単発,5000,370,Stripe,180,0,4820,支払い済み,,テスト,pi_1",
+    );
+    expect(lines[2]).toBe(
+      "2026/12/01 10:00,'=cmd,プログラミング体験会支援,サブスク,3000,272,内税10%,,3000,0,全額返金,,,in_1",
+    );
+    expect(lines).toHaveLength(4);
   });
 });
