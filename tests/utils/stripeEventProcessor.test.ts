@@ -314,6 +314,23 @@ describe("processStripeEvent", () => {
     ]);
   });
 
+  it("内訳の取得に失敗しても、照合済みの状態は保存してからエラーにする", async () => {
+    const stripe = createFakeStripe({
+      listPayoutTransactions: vi.fn(async () => {
+        throw new Error("permission");
+      }),
+    });
+    await expect(
+      processStripeEvent(
+        { stripe, repo: fake.repo },
+        event("payout.reconciliation_completed", "po_1"),
+      ),
+    ).rejects.toThrow("permission");
+    const stored = fake.payouts.get("po_1");
+    expect(stored?.payout.reconciliation_status).toBe("completed");
+    expect(stored?.transactions).toBeNull();
+  });
+
   it("照合完了以外の入金イベントは内訳を取得せず、保存済みの内訳を残す", async () => {
     const deps = { stripe: createFakeStripe(), repo: fake.repo };
     await processStripeEvent(

@@ -19,6 +19,9 @@ describe("csvCell", () => {
     expect(csvCell("+81")).toBe("'+81");
     expect(csvCell("-")).toBe("'-");
     expect(csvCell("@a")).toBe("'@a");
+    expect(csvCell("＝SUM(1)")).toBe("'＝SUM(1)");
+    expect(csvCell("＋81")).toBe("'＋81");
+    expect(csvCell("\nX")).toBe(`"'\nX"`);
     expect(csvCell("山田")).toBe("山田");
   });
 });

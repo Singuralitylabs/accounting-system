@@ -2,7 +2,7 @@
 -- writes only via service role), upsert_stripe_payout, and stripe_payments.tax in upsert_stripe_payment.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(33);
+SELECT plan(35);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -80,6 +80,22 @@ SELECT public.upsert_stripe_payout(
      "source_id":"ch_1","charge_id":"ch_1","description":null,
      "transacted_at":"2026-12-01T01:00:00Z"}]'::jsonb);
 SELECT is((SELECT count(*) FROM public.stripe_payout_transactions)::int, 1, '内訳は再送の内容で置き換わる');
+
+-- A transaction listed under another payout moves there (latest sync wins).
+SELECT public.upsert_stripe_payout(
+  '{"id":"po_2","amount":4800,"currency":"jpy","status":"paid","automatic":true,
+    "reconciliation_status":"completed","arrival_at":"2027-02-01T00:00:00Z",
+    "stripe_created_at":"2027-01-31T00:00:00Z","failure_message":null,"livemode":false}'::jsonb,
+  '[{"id":"txn_1","type":"charge","reporting_category":"charge","amount":5000,"fee":200,"net":4800,
+     "source_id":"ch_1","charge_id":"ch_1","description":null,
+     "transacted_at":"2026-12-01T01:00:00Z"}]'::jsonb);
+SELECT is((SELECT payout_id FROM public.stripe_payout_transactions WHERE id = 'txn_1'), 'po_2', '別の入金に載った取引はその入金に移る');
+SELECT is((SELECT count(*) FROM public.stripe_payout_transactions WHERE payout_id = 'po_1')::int, 0, '移った取引は元の入金から消える');
+-- Back to po_1 for the role checks below.
+DELETE FROM public.stripe_payouts WHERE id = 'po_2';
+INSERT INTO public.stripe_payout_transactions (id, payout_id, type, reporting_category, amount, fee, net,
+    source_id, charge_id, transacted_at)
+  VALUES ('txn_1', 'po_1', 'charge', 'charge', 5000, 200, 4800, 'ch_1', 'ch_1', '2026-12-01T01:00:00Z');
 
 SELECT throws_ok(
   $$SELECT public.upsert_stripe_payout(

@@ -254,14 +254,16 @@ export const ingestPayout = async (
 ): Promise<ProcessResult> => {
   const payout = await deps.stripe.retrievePayout(payoutId);
   const row = payoutToRow(payout);
-  const transactions =
-    withTransactions && canListPayoutTransactions(payout)
-      ? payoutTransactionsToRows(
-          payout,
-          await deps.stripe.listPayoutTransactions(payout.id),
-        )
-      : null;
-  await deps.repo.upsertPayout({ payout: row, transactions });
+  // Status first, so a failing list call (e.g. a key permission) still records that the payout is
+  // reconciled and the list shows it as missing its breakdown rather than waiting for Stripe.
+  await deps.repo.upsertPayout({ payout: row, transactions: null });
+  if (withTransactions && canListPayoutTransactions(payout)) {
+    const transactions = payoutTransactionsToRows(
+      payout,
+      await deps.stripe.listPayoutTransactions(payout.id),
+    );
+    await deps.repo.upsertPayout({ payout: row, transactions });
+  }
   return { status: "processed" };
 };
 

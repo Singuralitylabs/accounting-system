@@ -4,8 +4,9 @@
 export type CsvCell = string | number | null | undefined;
 
 // Text starting with these is evaluated as a formula by spreadsheet apps (CSV injection); customer
-// names come from Stripe checkout input, so they are not trusted. Numbers are written as is.
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+// names come from Stripe checkout input, so they are not trusted. Japanese Excel also converts the
+// full-width forms. Numbers are written as is.
+const FORMULA_PREFIX = /^[=+\-@\t\r\n＝＋－＠]/;
 
 export const csvCell = (value: CsvCell): string => {
   if (value === null || value === undefined) return "";
