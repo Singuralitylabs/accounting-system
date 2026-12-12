@@ -3,6 +3,7 @@ import {
   type StripePaymentTab,
 } from "@/app/utils/stripePayment";
 import { getStripePaymentList } from "@/app/utils/supabase/stripePayments";
+import { getStripePayoutList } from "@/app/utils/supabase/stripePayouts";
 import {
   getStripeAssignablePayments,
   getStripeRoutingData,
@@ -11,6 +12,7 @@ import { STRIPE_ROUTING_ENABLED } from "@/app/utils/stripeAssignment";
 import StripePaymentList from "../stripePayments/StripePaymentList";
 import StripeUnassignedList from "../stripePayments/StripeUnassignedList";
 import StripeRoutingTable from "../stripePayments/StripeRoutingTable";
+import StripePayoutList from "../stripePayments/StripePayoutList";
 
 type Props = {
   tab?: StripePaymentTab;
@@ -22,6 +24,22 @@ const DynamicStripePayments = async ({
   tab = "list",
   monthParam,
 }: Props = {}) => {
+  if (tab === "payouts") {
+    const month = resolveStripePaymentMonth(monthParam);
+    const { data, error } = await getStripePayoutList(month);
+    if (error || !data) {
+      throw new Error("Stripe 入金の取得に失敗しました。");
+    }
+    return (
+      <StripePayoutList
+        month={month}
+        payouts={data.payouts}
+        linkedPayments={data.linkedPayments}
+        sourceLinks={data.sourceLinks}
+      />
+    );
+  }
+
   if (tab === "unassigned") {
     const [payments, routing] = await Promise.all([
       getStripeAssignablePayments(),

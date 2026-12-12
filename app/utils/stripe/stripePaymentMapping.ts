@@ -24,6 +24,8 @@ export type StripePaymentRow = {
   customer_name: string | null;
   amount: number;
   fee: number | null;
+  // Tax computed by Stripe; null = none (the list then assumes 10% tax-inclusive).
+  tax: number | null;
   currency: string;
   paid_at: string; // ISO 8601
   livemode: boolean;
@@ -110,6 +112,29 @@ const productNameOfPrice = (price: Stripe.Price | null): string | null => {
     : null;
 };
 
+// Tax is stored only when Stripe actually computed it; otherwise null, and the list assumes 10%
+// tax-inclusive. Checkout: Stripe Tax enabled (a computed 0 stays 0) or a positive tax. A manual 0%
+// tax rate without Stripe Tax cannot be told apart from "no tax rate" without expanding
+// total_details.breakdown (which needs another key permission), so it falls back to 10%.
+export const checkoutSessionTax = (
+  session: Stripe.Checkout.Session,
+): number | null => {
+  const amountTax = session.total_details?.amount_tax ?? 0;
+  return session.automatic_tax?.enabled || amountTax > 0 ? amountTax : null;
+};
+
+// Invoice: any tax entry (a computed 0 stays 0). The tax describes the invoice total, so it is used
+// only when the stored Stripe-paid amount is that total; an invoice partly paid outside Stripe or by
+// customer credit balance falls back to the 10% assumption.
+export const invoiceTax = (
+  invoice: Stripe.Invoice,
+  storedAmount: number,
+): number | null => {
+  const taxes = invoice.total_taxes ?? [];
+  if (taxes.length === 0 || storedAmount !== invoice.total) return null;
+  return taxes.reduce((sum, tax) => sum + tax.amount, 0);
+};
+
 export const checkoutLineItemsToRows = (
   lineItems: Stripe.LineItem[],
 ): StripePaymentItemRow[] =>
@@ -166,6 +191,7 @@ export const checkoutSessionToRecord = (
         session.customer_details?.name || chargeCustomerName(charge),
       amount: session.amount_total ?? 0,
       fee: chargeFee(charge),
+      tax: checkoutSessionTax(session),
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(charge?.created ?? session.created),
       livemode: session.livemode,
@@ -231,6 +257,7 @@ export const invoiceToRecord = (
         invoice.customer_name || chargeCustomerName(first?.charge ?? null),
       amount,
       fee,
+      tax: invoiceTax(invoice, amount),
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(paidAt),
       livemode: invoice.livemode,
@@ -265,6 +292,7 @@ export const paymentIntentToRecord = (
       customer_name: chargeCustomerName(charge),
       amount: paymentIntent.amount_received,
       fee: chargeFee(charge),
+      tax: null,
       currency: SUPPORTED_CURRENCY,
       paid_at: unixToIso(charge?.created ?? paymentIntent.created),
       livemode: paymentIntent.livemode,

@@ -45,6 +45,7 @@ const base = {
   charge_id: "ch_1",
   subscription_id: null,
   customer_id: null,
+  tax: null,
   currency: "jpy",
   livemode: true,
   inserted_at: "",
@@ -293,6 +294,42 @@ describe("StripePaymentList", () => {
     expect(
       screen.getByRole("button", { name: "プログラミング体験会支援" }),
     ).toBeInTheDocument();
+  });
+
+  it("消費税（Stripe の税額が無ければ税込 10%）を列と合計に出す", () => {
+    renderWithMantine(
+      <StripePaymentList
+        month="2026-12"
+        payments={[{ ...payments[0], tax: 370 }, payments[1]]}
+      />,
+    );
+    // 370 (Stripe) + 3000 / 11 = 272.
+    expect(within(rows()[0]).getByText("￥370")).toBeInTheDocument();
+    expect(within(rows()[0]).getByText("（Stripe）")).toBeInTheDocument();
+    expect(within(rows()[1]).getByText("￥272")).toBeInTheDocument();
+    expect(screen.getByText("￥642")).toBeInTheDocument();
+  });
+
+  it("CSV 出力で表示中（絞り込み後）の決済をダウンロードする", () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn(() => "blob:csv");
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    renderWithMantine(
+      <StripePaymentList month="2026-12" payments={payments} />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "決済の明細を CSV で出力" }),
+    );
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:csv");
+    click.mockRestore();
+    vi.useRealTimers();
   });
 
   it("決済が無い月はその旨を表示する", () => {

@@ -93,4 +93,11 @@ export const createStripeGateway = (
   retrieveRefund: (id) => stripe.refunds.retrieve(id),
 
   retrieveDispute: (id) => stripe.disputes.retrieve(id),
+
+  retrievePayout: (id) => stripe.payouts.retrieve(id),
+
+  listPayoutTransactions: (payoutId) =>
+    stripe.balanceTransactions
+      .list({ payout: payoutId, limit: 100 })
+      .autoPagingToArray({ limit: 10000 }),
 });

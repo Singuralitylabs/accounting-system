@@ -190,7 +190,9 @@ Stripe の決済を Webhook で `stripe_*` テーブルに取り込む（仕様:
 
 Stripe ダッシュボードの「開発者」→「API キー」→「制限付きのキーを作成」で、次のリソースを**読み取り**のみ許可したキーを作る（書き込み権限は付けない）。
 
-- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices、Balance（残高取引。手数料の取得に使う）
+- Checkout Sessions、Invoices、PaymentIntents、Charges、Refunds、Disputes、Invoice Payments（「請求書の支払い」）、Products、Prices、Balance（残高取引。手数料と入金の内訳の取得に使う）、Payouts（入金）、Balance transaction sources（「残高取引のソース」。ダッシュボードにこの項目がある場合。入金の内訳の一覧取得に必要なことがある）
+
+Payouts と Balance transaction sources は入金の取り込み（migration 49）で追加した。既存のキーに後から権限を足す場合は、キーの編集で読み取りを許可する（キーの値は変わらない）。
 
 ダッシュボード上の名称は変わることがある。テストモードで「2. ローカルで試す」を行い、権限エラー（`stripe_events` の `error_message` に permission などと出る）が無いことを確認してから本番のキーを作る。
 
@@ -210,12 +212,14 @@ stripe events resend evt_...                 # 再送しても重複しないこ
 
 経理担当者か管理者でログインし、`/stripe-payments` に表示されることを確認する。
 
+入金の内訳の取得はテストモードでも Webhook では再現しにくい（照合済みの自動入金が必要）ため、照合済みの入金があるテストアカウントで `yarn stripe:backfill --since <入金の作成日>` を実行し、権限エラーが出ないこと、「入金」タブに内訳が出ることを確認する。権限エラーになったらキーの権限（上記）を見直す。
+
 ### 3. Webhook エンドポイントの登録（ホスト環境）
 
 Stripe ダッシュボードの「開発者」→「Webhook」でエンドポイントを追加する。
 
 - URL: `https://<ホスト>/api/stripe/webhook`
-- 送信するイベント: `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`invoice.paid`、`payment_intent.succeeded`、`charge.updated`、`charge.refunded`、`refund.created`、`refund.updated`、`refund.failed`、`charge.dispute.created`、`charge.dispute.updated`、`charge.dispute.closed`
+- 送信するイベント: `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`invoice.paid`、`payment_intent.succeeded`、`charge.updated`、`charge.refunded`、`refund.created`、`refund.updated`、`refund.failed`、`charge.dispute.created`、`charge.dispute.updated`、`charge.dispute.closed`、`payout.created`、`payout.updated`、`payout.paid`、`payout.failed`、`payout.canceled`、`payout.reconciliation_completed`
 - 表示された署名シークレットを Vercel の環境変数 `STRIPE_WEBHOOK_SECRET` に設定して再デプロイする
 
 イベントの中身は使わず、ID から Stripe API で最新のオブジェクトを取り直すため、エンドポイントの API バージョンは何でもよい。
@@ -229,7 +233,7 @@ yarn stripe:backfill --since 2026-04-01            # 2026-04-01 0:00（JST）以
 yarn stripe:backfill --since 2026-04-01 --until 2026-10-01
 ```
 
-`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SECRET_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料は通常 `charge.updated` で後から入るが、取りこぼした場合も再実行すれば入る。
+`.env.local` の `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SECRET_KEY` / `STRIPE_SECRET_KEY` の環境に書き込むので、本番に入れるときは本番の値を設定して実行する。何度実行しても重複しない。手数料は通常 `charge.updated` で後から入るが、取りこぼした場合も再実行すれば入る。入金（payout）も同じ期間に作成された分を取り込む（内訳は Stripe の照合が済んだ入金だけ。Webhook で `payout.reconciliation_completed` を取りこぼした入金の内訳もこれで入る）。Stripe の税額（migration 49 で追加）は再実行で既存の決済にも入る。
 
 ### 5. 取り込みの確認
 

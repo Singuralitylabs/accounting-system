@@ -17,13 +17,19 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCurrency, formatDateTimeToJp } from "@/app/utils/formatter";
 import {
+  consumptionTax,
   DEFAULT_STRIPE_PAYMENT_FILTERS,
   filterStripePayments,
+  isStripeComputedTax,
   itemNames,
   netAmount,
   refundedAmount,
   STRIPE_PAYMENT_KIND_LABELS,
   stripeDashboardUrl,
+  stripePaymentsCsv,
+  stripePaymentStatus,
+  STRIPE_PAYMENT_STATUS_LABELS,
+  type StripePaymentStatus,
   stripeItemNameOptions,
   summarizeStripePayments,
   summarizeStripePaymentsByItem,
@@ -38,6 +44,7 @@ import {
 import type { StripeRoutingData } from "@/app/utils/supabase/stripeAssignmentData";
 import { saveStripePaymentAssignment } from "@/app/utils/supabase/stripeAssignments";
 import { teamLabel } from "@/app/utils/constants";
+import { downloadCsv } from "@/app/utils/csv";
 import { CustomMonthPicker } from "../CustomMonthPicker";
 import StripeAssignmentModal from "./StripeAssignmentModal";
 
@@ -63,6 +70,12 @@ const KIND_OPTIONS: { value: StripePaymentKindFilter; label: string }[] = [
   { value: "one_time", label: "単発" },
   { value: "subscription", label: "サブスク" },
 ];
+
+const STATUS_BADGE_COLORS: Record<StripePaymentStatus, string> = {
+  paid: "green",
+  partially_refunded: "yellow",
+  refunded: "gray",
+};
 
 const DISPUTE_STATUS_LABELS: Record<string, string> = {
   won: "勝訴",
@@ -264,12 +277,29 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
         />
       </Group>
 
-      <Text size="sm" c="dimmed" mb="xs">
-        {isFiltered ? "絞り込み結果の合計" : "この月の合計"}（{summary.count}{" "}
-        件）
-      </Text>
-      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm" className="mb-4">
+      <Group justify="space-between" align="flex-end" mb="xs">
+        <Text size="sm" c="dimmed">
+          {isFiltered ? "絞り込み結果の合計" : "この月の合計"}（{summary.count}{" "}
+          件）
+        </Text>
+        <Button
+          size="xs"
+          variant="light"
+          disabled={summaryRows.length === 0}
+          // Same rows as the totals: in the per-item view the item filter is not applied.
+          onClick={() =>
+            downloadCsv(
+              `stripe-payments-${month}.csv`,
+              stripePaymentsCsv(summaryRows),
+            )
+          }
+        >
+          決済の明細を CSV で出力
+        </Button>
+      </Group>
+      <SimpleGrid cols={{ base: 2, sm: 5 }} spacing="sm" className="mb-2">
         <SummaryTile label="決済額" value={formatCurrency(summary.amount)} />
+        <SummaryTile label="うち消費税" value={formatCurrency(summary.tax)} />
         <SummaryTile
           label="Stripe 手数料"
           value={formatCurrency(summary.fee)}
@@ -282,6 +312,11 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
         <SummaryTile label="返金額" value={formatCurrency(summary.refunded)} />
         <SummaryTile label="差引額" value={formatCurrency(summary.net)} />
       </SimpleGrid>
+      <Text size="xs" c="dimmed" mb="md">
+        消費税は決済額を税込（10%）として算出しています（決済額 × 10/110、1
+        円未満切り捨て。返金は差し引きません）。Stripe
+        で税額を計算した決済は、その税額を「（Stripe）」付きで表示します。
+      </Text>
 
       <SegmentedControl
         data={VIEW_OPTIONS}
@@ -303,13 +338,14 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
             <Text size="sm" c="dimmed" mb="xs">
               項目名を選ぶと、その項目名の決済の明細を表示します。
             </Text>
-            <Table.ScrollContainer minWidth={800}>
+            <Table.ScrollContainer minWidth={900}>
               <Table verticalSpacing="sm" highlightOnHover>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>項目名</Table.Th>
                     <Table.Th className="text-right">件数</Table.Th>
                     <Table.Th className="text-right">決済額</Table.Th>
+                    <Table.Th className="text-right">消費税</Table.Th>
                     <Table.Th className="text-right">手数料</Table.Th>
                     <Table.Th className="text-right">返金額</Table.Th>
                     <Table.Th className="text-right">差引額</Table.Th>
@@ -344,6 +380,9 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                       <Table.Td className="text-right">{row.count}</Table.Td>
                       <Table.Td className="text-right">
                         {formatCurrency(row.amount)}
+                      </Table.Td>
+                      <Table.Td className="text-right">
+                        {formatCurrency(row.tax)}
                       </Table.Td>
                       <Table.Td className="text-right">
                         {formatCurrency(row.fee)}
@@ -382,7 +421,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                 : "条件に合う決済はありません。"}
             </Text>
           ) : (
-            <Table.ScrollContainer minWidth={1300}>
+            <Table.ScrollContainer minWidth={1400}>
               <Table
                 verticalSpacing="sm"
                 striped
@@ -396,6 +435,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                     <Table.Th>項目名</Table.Th>
                     <Table.Th>種別</Table.Th>
                     <Table.Th className="text-right">決済額</Table.Th>
+                    <Table.Th className="text-right">消費税</Table.Th>
                     <Table.Th className="text-right">手数料</Table.Th>
                     <Table.Th className="text-right">返金額</Table.Th>
                     <Table.Th className="text-right">差引額</Table.Th>
@@ -407,6 +447,7 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                 <Table.Tbody>
                   {filtered.map((payment) => {
                     const refunded = refundedAmount(payment);
+                    const status = stripePaymentStatus(payment);
                     const url = stripeDashboardUrl(payment);
                     const resolution = resolveStripePayment(
                       { id: payment.id, items: payment.stripe_payment_items },
@@ -431,6 +472,15 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                           {formatCurrency(payment.amount)}
                         </Table.Td>
                         <Table.Td className="text-right">
+                          {formatCurrency(consumptionTax(payment))}
+                          {isStripeComputedTax(payment) && (
+                            <Text span size="xs" c="dimmed">
+                              {" "}
+                              （Stripe）
+                            </Text>
+                          )}
+                        </Table.Td>
+                        <Table.Td className="text-right">
                           {formatCurrency(payment.fee)}
                         </Table.Td>
                         <Table.Td className="text-right">
@@ -441,20 +491,12 @@ const StripePaymentList = ({ month, payments, routing }: Props) => {
                         </Table.Td>
                         <Table.Td>
                           <Group gap={4}>
-                            {refunded >= payment.amount &&
-                            payment.amount > 0 ? (
-                              <Badge color="gray" variant="light">
-                                全額返金
-                              </Badge>
-                            ) : refunded > 0 ? (
-                              <Badge color="yellow" variant="light">
-                                一部返金
-                              </Badge>
-                            ) : (
-                              <Badge color="green" variant="light">
-                                支払い済み
-                              </Badge>
-                            )}
+                            <Badge
+                              color={STATUS_BADGE_COLORS[status]}
+                              variant="light"
+                            >
+                              {STRIPE_PAYMENT_STATUS_LABELS[status]}
+                            </Badge>
                             {payment.stripe_disputes.map((dispute) => (
                               <Badge
                                 key={dispute.id}

@@ -8,6 +8,8 @@ import {
   paymentIntentToRecord,
   refundToRow,
   StripeUnsupportedPaymentError,
+  checkoutSessionTax,
+  invoiceTax,
 } from "@/app/utils/stripe/stripePaymentMapping";
 import {
   charge,
@@ -40,6 +42,7 @@ describe("checkoutSessionToRecord", () => {
       customer_name: "山田 花子",
       amount: 5000,
       fee: 180,
+      tax: null,
       currency: "jpy",
       paid_at: "2026-12-01T01:00:00.000Z",
       livemode: false,
@@ -267,5 +270,66 @@ describe("refundToRow / disputeToRow", () => {
     expect(() => refundToRow(refund({ currency: "usd" }), false)).toThrow(
       StripeUnsupportedPaymentError,
     );
+  });
+});
+
+describe("checkoutSessionTax / invoiceTax", () => {
+  it("Stripe が計算した税額を返す", () => {
+    expect(
+      checkoutSessionTax(
+        checkoutSession({ total_details: { amount_tax: 454 } }),
+      ),
+    ).toBe(454);
+    expect(
+      invoiceTax(
+        invoice({
+          total: 3000,
+          total_taxes: [{ amount: 200 }, { amount: 72 }],
+        }),
+        3000,
+      ),
+    ).toBe(272);
+  });
+
+  it("Stripe が 0 円と計算した税額（非課税など）は 0 のまま保存する", () => {
+    expect(
+      checkoutSessionTax(
+        checkoutSession({
+          automatic_tax: { enabled: true },
+          total_details: { amount_tax: 0 },
+        }),
+      ),
+    ).toBe(0);
+    expect(
+      invoiceTax(invoice({ total: 3000, total_taxes: [{ amount: 0 }] }), 3000),
+    ).toBe(0);
+  });
+
+  it("Stripe が税額を計算していなければ null（画面で税込 10% として計算する）", () => {
+    expect(checkoutSessionTax(checkoutSession())).toBeNull();
+    expect(
+      checkoutSessionTax(checkoutSession({ total_details: { amount_tax: 0 } })),
+    ).toBeNull();
+    expect(invoiceTax(invoice({ total: 3000 }), 3000)).toBeNull();
+    expect(
+      invoiceTax(invoice({ total: 3000, total_taxes: [] }), 3000),
+    ).toBeNull();
+  });
+
+  it("Stripe での支払額が請求額と異なる請求書（Stripe 外の支払い・残高充当）は税額を保存しない", () => {
+    const partly = invoice({ total: 11000, total_taxes: [{ amount: 1000 }] });
+    expect(invoiceTax(partly, 500)).toBeNull();
+    expect(invoiceTax(partly, 11000)).toBe(1000);
+  });
+
+  it("手動の 0% 税率で Stripe Tax を使わない Checkout は税込 10% の扱いになる", () => {
+    expect(
+      checkoutSessionTax(
+        checkoutSession({
+          automatic_tax: { enabled: false },
+          total_details: { amount_tax: 0 },
+        }),
+      ),
+    ).toBeNull();
   });
 });

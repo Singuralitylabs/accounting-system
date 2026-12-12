@@ -12,7 +12,7 @@ type Props = {
 };
 
 // The tab lives in the URL (?tab=) so the Server Component fetches only that tab's data; the month
-// (?month=) is kept for the list tab.
+// (?month=) is kept and shared by the list and payout tabs.
 const StripePaymentTabs = ({ tab }: Props) => {
   const router = useRouter();
   const pathname = usePathname();

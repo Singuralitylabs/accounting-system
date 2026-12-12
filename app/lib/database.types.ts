@@ -1202,6 +1202,7 @@ export type Database = {
           source_id: string
           source_type: string
           subscription_id: string | null
+          tax: number | null
           updated_at: string
         }
         Insert: {
@@ -1220,6 +1221,7 @@ export type Database = {
           source_id: string
           source_type: string
           subscription_id?: string | null
+          tax?: number | null
           updated_at?: string
         }
         Update: {
@@ -1238,6 +1240,105 @@ export type Database = {
           source_id?: string
           source_type?: string
           subscription_id?: string | null
+          tax?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stripe_payout_transactions: {
+        Row: {
+          amount: number
+          charge_id: string | null
+          description: string | null
+          fee: number
+          id: string
+          net: number
+          payout_id: string
+          reporting_category: string
+          source_id: string | null
+          transacted_at: string
+          type: string
+        }
+        Insert: {
+          amount: number
+          charge_id?: string | null
+          description?: string | null
+          fee: number
+          id: string
+          net: number
+          payout_id: string
+          reporting_category: string
+          source_id?: string | null
+          transacted_at: string
+          type: string
+        }
+        Update: {
+          amount?: number
+          charge_id?: string | null
+          description?: string | null
+          fee?: number
+          id?: string
+          net?: number
+          payout_id?: string
+          reporting_category?: string
+          source_id?: string | null
+          transacted_at?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_payout_transactions_payout_id_fkey"
+            columns: ["payout_id"]
+            isOneToOne: false
+            referencedRelation: "stripe_payouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_payouts: {
+        Row: {
+          amount: number
+          arrival_at: string
+          automatic: boolean
+          currency: string
+          failure_message: string | null
+          id: string
+          inserted_at: string
+          livemode: boolean
+          reconciliation_status: string
+          status: string
+          stripe_created_at: string
+          transactions_synced_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          arrival_at: string
+          automatic: boolean
+          currency: string
+          failure_message?: string | null
+          id: string
+          inserted_at?: string
+          livemode: boolean
+          reconciliation_status: string
+          status: string
+          stripe_created_at: string
+          transactions_synced_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          arrival_at?: string
+          automatic?: boolean
+          currency?: string
+          failure_message?: string | null
+          id?: string
+          inserted_at?: string
+          livemode?: boolean
+          reconciliation_status?: string
+          status?: string
+          stripe_created_at?: string
+          transactions_synced_at?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -1435,6 +1536,10 @@ export type Database = {
       upsert_stripe_payment: {
         Args: { p_items: Json; p_payment: Json }
         Returns: number
+      }
+      upsert_stripe_payout: {
+        Args: { p_payout: Json; p_transactions: Json }
+        Returns: undefined
       }
       validate_member_ids: {
         Args: { target_ids: number[] }
