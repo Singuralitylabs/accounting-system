@@ -56,6 +56,10 @@ export async function middleware(req: NextRequest) {
           fetch: createTimeoutFetch(AUTH_FETCH_TIMEOUT_MS),
         }),
       },
+      // postgrest-js retries GETs (1s/2s/4s backoff) by default: the inner abort would no longer come
+      // back as `{ error }` within the profiles outer timeout, and other failures would wait ~7s instead
+      // of redirecting. Keep it off; createPostgrestFetch handles the one retry we want.
+      db: { retry: false },
     },
   );
 

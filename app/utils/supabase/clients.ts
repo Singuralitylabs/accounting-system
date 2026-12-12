@@ -32,6 +32,8 @@ export const createServerSupabase = () => {
         },
       },
       global: { fetch: createPostgrestFetch() },
+      // postgrest-js retries GETs ~7s by default; fail fast so pages show the error (see middleware.ts).
+      db: { retry: false },
     },
   );
 };
@@ -50,5 +52,6 @@ export const createServiceRoleSupabase = () =>
     {
       auth: { persistSession: false },
       global: { fetch: createPostgrestFetch() },
+      db: { retry: false },
     },
   );
