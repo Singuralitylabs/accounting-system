@@ -327,11 +327,13 @@ describe("UserList", () => {
       expect(row.className).not.toContain("bg-yellow-50");
       expect(row.style.backgroundColor).toBe(before);
       expect(within(row).getByText("変更あり")).toBeInTheDocument();
+      // jsdom serializes colors inside style values as rgb(), not as the hex that was set.
       const orange = "rgb(249, 115, 22)";
       const marked = [row, ...Array.from(row.querySelectorAll("td"))].some(
-        (el) =>
-          (el as HTMLElement).style.boxShadow.includes("#f97316") ||
-          (el as HTMLElement).style.borderLeftColor === orange,
+        (el) => {
+          const { boxShadow, borderLeftColor } = (el as HTMLElement).style;
+          return boxShadow.includes(orange) || borderLeftColor === orange;
+        },
       );
       expect(marked).toBe(true);
       expect(rowOf("リーダー B").className).not.toContain("bg-yellow-50");

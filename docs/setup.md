@@ -2,7 +2,7 @@
 
 ## 前提条件
 
-Node.js 22 系（22.12 以上）または 24 系（CI は 22）、Yarn、Docker Desktop、Git、PostgreSQL クライアント（`psql`）。
+Node.js 22.22.2 以上の 22 系、または 24.15.0 以上の 24 系（CI は 22）、Yarn、Docker Desktop、Git、PostgreSQL クライアント（`psql`）。
 
 ## 初期セットアップ
 
