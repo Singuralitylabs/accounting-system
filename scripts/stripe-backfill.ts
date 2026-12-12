@@ -63,6 +63,7 @@ const main = async () => {
   const livemode = isLiveStripeKey(process.env.STRIPE_SECRET_KEY);
   const supabase = createClient<Database>(supabaseUrl, serviceKey, {
     auth: { persistSession: false },
+    db: { retry: false },
   });
   const deps = {
     stripe: createStripeGateway(stripe),

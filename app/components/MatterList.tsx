@@ -28,9 +28,7 @@ type ReadonlyMatterListProps = {
 };
 
 export type MatterListProps =
-  | UserMatterListProps
-  | AccountingMatterListProps
-  | ReadonlyMatterListProps;
+  UserMatterListProps | AccountingMatterListProps | ReadonlyMatterListProps;
 
 export function MatterList(props: MatterListProps) {
   if (props.variant === "accounting") {

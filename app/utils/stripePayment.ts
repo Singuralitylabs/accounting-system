@@ -47,10 +47,7 @@ export const STRIPE_PAYMENT_KIND_LABELS: Record<string, string> = {
 export const NO_ITEM_NAME_LABEL = STRIPE_NO_ITEM_NAME;
 
 export type StripePaymentTab =
-  | "list"
-  | "payouts"
-  | "unassigned"
-  | "assignments";
+  "list" | "payouts" | "unassigned" | "assignments";
 
 const ALL_STRIPE_PAYMENT_TABS: { value: StripePaymentTab; label: string }[] = [
   { value: "list", label: "決済一覧" },
