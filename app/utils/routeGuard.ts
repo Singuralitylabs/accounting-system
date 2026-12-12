@@ -16,8 +16,8 @@ export { matchesRoute };
 
 const PUBLIC_FILE_PATTERN = /\.(js|css|ico|png|jpg|jpeg|svg|gif)$/;
 
-// auth-js wraps fetch failures and only some 5xx (502/503/504, and 500 as of 2.120.0) in
-// AuthRetryableFetchError; the rest become AuthApiError. Treat every 5xx as transient.
+// auth-js wraps fetch failures and a fixed list of 5xx (500-504, 520-530 on 2.120.0) in
+// AuthRetryableFetchError; other 5xx become AuthApiError. Treat every 5xx as transient.
 // Forged/expired tokens yield 401/403, so they never match.
 export const isTransientAuthError = (error: AuthError) =>
   isAuthRetryableFetchError(error) ||
