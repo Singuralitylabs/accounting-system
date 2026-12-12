@@ -50,8 +50,7 @@ export type MatterValidationReason =
   | "cost_required";
 
 export type MatterValidationResult =
-  | { ok: true }
-  | { ok: false; reason: MatterValidationReason };
+  { ok: true } | { ok: false; reason: MatterValidationReason };
 
 export const MATTER_VALIDATION_ALERTS: Record<
   MatterValidationReason,

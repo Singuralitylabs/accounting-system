@@ -38,11 +38,7 @@ export const stripePayoutStatusLabel = (status: string): string =>
 // Breakdown buckets, by Stripe's reporting_category
 // (https://docs.stripe.com/reports/reporting-categories).
 export type PayoutCategory =
-  | "charge"
-  | "refund"
-  | "dispute"
-  | "fee"
-  | "adjustment";
+  "charge" | "refund" | "dispute" | "fee" | "adjustment";
 
 const CATEGORY_BY_REPORTING: Record<string, PayoutCategory> = {
   charge: "charge",

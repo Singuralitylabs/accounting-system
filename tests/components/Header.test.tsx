@@ -13,8 +13,7 @@ const mockSignOut = vi.fn();
 const mockGetProfileInfoById = vi.fn();
 
 let authStateCallback:
-  | ((event: string, session: { user: User } | null) => void)
-  | undefined;
+  ((event: string, session: { user: User } | null) => void) | undefined;
 
 const mockSupabase = {
   auth: {
@@ -203,8 +202,7 @@ describe("Header", () => {
 
   it("遅延した古いイベントのプロフィール取得結果を破棄する", async () => {
     let resolveUser2:
-      | ((value: { profileInfo: typeof teamleaderProfile }) => void)
-      | undefined;
+      ((value: { profileInfo: typeof teamleaderProfile }) => void) | undefined;
 
     mockGetProfileInfoById.mockImplementation((userId: string) => {
       if (userId === "user-2") {

@@ -212,7 +212,7 @@ describe("createTimeoutFetch", () => {
   });
 
   it("中断理由を auth-js と同じ包み方にすると一時的障害になる", async () => {
-    // auth-js 2.65.1 `_handleRequest` (`lib/fetch.js`) wraps any fetch rejection in
+    // auth-js 2.120.0 `_handleRequest` (`lib/fetch.js`) wraps any fetch rejection in
     // `new AuthRetryableFetchError(message, 0)`. If that assumption breaks (on a future update) the error
     // no longer takes middleware's 503 path, so pin the coupling. Re-check the wrapping code when updating.
     const abortReason = await createTimeoutFetch(
