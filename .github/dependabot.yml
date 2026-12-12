@@ -45,6 +45,9 @@ updates:
       # A major moves the pinned Stripe API version to one with breaking changes; CI only runs against mocks.
       - dependency-name: stripe
         update-types: ["version-update:semver-major"]
+      # v3 is ESM-only and doesn't resolve under tsconfig "moduleResolution": "node".
+      - dependency-name: jotai
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         patterns: ["*"]
