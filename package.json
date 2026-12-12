@@ -52,7 +52,7 @@
     "autoprefixer": "^10.7.1",
     "eslint": "^8.57.1",
     "eslint-config-next": "14.2.35",
-    "jsdom": "25",
+    "jsdom": "31",
     "postcss": "^8.5.34",
     "prettier": "^3.10.2",
     "supabase": "3.5.0",
