@@ -287,7 +287,7 @@ Supabase 無料プランは 1 週間アクセスが無いとプロジェクト�
 更新対象から外しているもの（必要なときに手動で更新する。一覧は `dependabot.yml` の `ignore`）:
 
 - **Supabase CLI（npm の `supabase`）**: バージョンを `package.json` / `.github/workflows/db-test.yml` / `.cursor/setup/supabase-up.sh`（`.deb` の SHA-256 含む）の 3 か所で一致させる必要があるため（上の「Supabase CLI」）。上げるときは 3 か所を同じ PR で変更する。
-- **メジャー更新のみ除外**: 一緒に移行が必要な Next.js / React / Mantine（と `@mantine/charts` が依存する Recharts）/ ESLint / TypeScript / Tailwind CSS（と対応する型・プラグイン）、CI の Node.js（22）に合わせる `@types/node`、破壊的変更を含む Stripe API のバージョンに変わる `stripe`（CI では検出できない）。minor / patch は対象。
+- **メジャー更新のみ除外**: 一緒に移行が必要な Next.js / React / Mantine（と `@mantine/charts` が依存する Recharts）/ ESLint / TypeScript / Tailwind CSS（と対応する型・プラグイン）、CI の Node.js（22）に合わせる `@types/node`、破壊的変更を含む Stripe API のバージョンに変わる `stripe`（CI では検出できない）、v3 から ESM 専用になり `tsconfig.json` の `"moduleResolution": "node"` では読み込めない `jotai`（移行には `moduleResolution` の変更が必要）。minor / patch は対象。
 
 脆弱性のある依存の修正 PR を自動で作る **Dependabot security updates** はこのファイルとは別の設定で、現在は無効（有効なのは Dependabot alerts のみ）。有効にする場合は **Settings > Advanced Security > Dependabot** で行う。設定ファイルのエラーは **Insights > Dependency graph > Dependabot** で確認できる。
 
