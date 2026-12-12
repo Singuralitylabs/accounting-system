@@ -29,8 +29,7 @@ type AccountingBusinessBlockProps = {
 };
 
 export type BusinessBlockProps =
-  | UserBusinessBlockProps
-  | AccountingBusinessBlockProps;
+  UserBusinessBlockProps | AccountingBusinessBlockProps;
 
 const UserBusinessBlock = ({
   businessInfo,

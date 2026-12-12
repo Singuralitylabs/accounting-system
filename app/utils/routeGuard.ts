@@ -30,9 +30,7 @@ export const isTransientAuthError = (error: AuthError) =>
 // while withAuthTimeout registers the outer timer synchronously, so equal delays would fire outer first.
 export const isProfilesTimeoutError = (
   error:
-    | { message?: unknown; name?: unknown; code?: unknown }
-    | null
-    | undefined,
+    { message?: unknown; name?: unknown; code?: unknown } | null | undefined,
 ): boolean => {
   if (!error) return false;
   const message = typeof error.message === "string" ? error.message : "";

@@ -8,9 +8,7 @@ import type Stripe from "stripe";
 export const SUPPORTED_CURRENCY = "jpy";
 
 export type StripePaymentSourceType =
-  | "checkout_session"
-  | "invoice"
-  | "payment_intent";
+  "checkout_session" | "invoice" | "payment_intent";
 export type StripePaymentKind = "one_time" | "subscription";
 
 export type StripePaymentRow = {

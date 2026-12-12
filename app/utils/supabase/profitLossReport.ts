@@ -151,7 +151,7 @@ export const getMatterInfoById = async (matterId: number) => {
   const { profiles, ...matter } = data;
   // A teamleader cannot read other teams' profiles (RLS), so the join above is null for their
   // matters; fall back to get_member_options (id/name of every member, SECURITY DEFINER).
-  let userName = profiles?.name ?? null;
+  let userName: string | null = profiles?.name ?? null;
   if (!profiles) {
     const { memberOptions, error: memberError } = await getMemberOptions();
     if (memberError) {

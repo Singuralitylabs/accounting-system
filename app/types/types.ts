@@ -176,9 +176,7 @@ export type ExtraEntryLine = {
 
 // stripe_sale / stripe_refund count as revenue (refunds negative), stripe_fee as admin cost.
 export type StripeLineSourceType =
-  | "stripe_sale"
-  | "stripe_refund"
-  | "stripe_fee";
+  "stripe_sale" | "stripe_refund" | "stripe_fee";
 
 // One line per payment and type in a month (refunds of a payment within one month are summed).
 export type StripeLine = {
@@ -322,11 +320,7 @@ type ProfitLossClosingLinesTable =
 export type ProfitLossClosingLineType = ProfitLossClosingLinesTable["Row"];
 
 export type ClosingSourceType =
-  | "business"
-  | "cost"
-  | "recurring_cost"
-  | "extra_entry"
-  | StripeLineSourceType;
+  "business" | "cost" | "recurring_cost" | "extra_entry" | StripeLineSourceType;
 
 export type ClosingLineInput = Omit<
   ProfitLossClosingLineType,
@@ -400,10 +394,7 @@ export type BudgetDeclarationDetailType = {
 // duplicate: unique violation on (target_month, team). validationFailed: client-side validation failure.
 // Plain objects rather than Error: React Flight cannot serialize Error in Server Action results.
 export type AccessFailureKind =
-  | "forbidden"
-  | "fetchFailed"
-  | "duplicate"
-  | "validationFailed";
+  "forbidden" | "fetchFailed" | "duplicate" | "validationFailed";
 
 export type AccessFailure = {
   kind: AccessFailureKind;
@@ -436,8 +427,7 @@ export type BudgetDeclarationSaveInput = {
 };
 
 export type BudgetDeclarationSaveResult =
-  | { id: number; error?: undefined }
-  | { id?: undefined; error: AccessFailure };
+  { id: number; error?: undefined } | { id?: undefined; error: AccessFailure };
 
 export type BudgetDeclarationDeleteResult = { error?: AccessFailure };
 
@@ -511,11 +501,7 @@ export type DiffLineState = {
 
 // stripe_excluded: the payment became unassigned, or the refund failed / was canceled.
 export type RemovedReason =
-  | "moved"
-  | "undated"
-  | "draft"
-  | "deleted"
-  | "stripe_excluded";
+  "moved" | "undated" | "draft" | "deleted" | "stripe_excluded";
 
 export type ClosingDiff = {
   key: string;
