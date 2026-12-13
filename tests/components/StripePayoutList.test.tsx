@@ -134,7 +134,7 @@ describe("StripePayoutList", () => {
     ).toBeInTheDocument();
   });
 
-  it("失敗した入金は月の合計に含めず、内訳が作られない旨を表示する", () => {
+  it("入金 1 件と失敗 1 件の月は月の合計を表示せず、失敗した入金は内訳が作られない旨を表示する", () => {
     renderWithMantine(
       <StripePayoutList
         month="2027-01"
@@ -165,6 +165,32 @@ describe("StripePayoutList", () => {
     expect(
       screen.queryByText(/Stripe が入金の照合を終えると/),
     ).not.toBeInTheDocument();
+  });
+
+  it("失敗した入金だけの月は月の合計を表示せず、入金ごとの表示は残す", () => {
+    renderWithMantine(
+      <StripePayoutList
+        month="2027-01"
+        payouts={[
+          {
+            ...payout,
+            id: "po_failed",
+            amount: 9000,
+            status: "failed",
+            failure_message: "口座が見つかりません",
+            transactions: [],
+            transactions_synced_at: null,
+          },
+        ]}
+        linkedPayments={[]}
+        sourceLinks={[]}
+      />,
+    );
+    expect(screen.queryByText(/この月の合計/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("失敗の理由: 口座が見つかりません"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/口座に入金されていません/)).toBeInTheDocument();
   });
 
   it("入金が 2 件以上の月は月の合計を表示し、失敗・取り消しの入金は件数・合計に含めない", () => {

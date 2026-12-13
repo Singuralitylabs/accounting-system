@@ -131,8 +131,7 @@ const PayoutCard = ({
       )}
       {!isDepositedPayout(payout) && (
         <Text size="sm" c="dimmed" mb="sm">
-          口座に入金されていないため、月の合計には含めません（Stripe
-          が後日の入金で改めて支払います）。
+          口座に入金されていません（Stripe が後日の入金で改めて支払います）。
         </Text>
       )}
       {state !== "complete" && (
