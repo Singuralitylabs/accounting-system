@@ -2,7 +2,7 @@
 
 ## 1. 概要
 
-経理システムのテスト方針・対象・規約を定める。ユニット／コンポーネントテストは Vitest（`tests/`、`vitest.config.ts`）、CI は GitHub Actions（`.github/workflows/`）。E2E は未実装（3.6）。
+経理システムのテスト方針・対象・規約を定める。ユニット／コンポーネントテストは Vitest（`tests/`、`vitest.config.mts`）、CI は GitHub Actions（`.github/workflows/`）。E2E は未実装（3.6）。
 
 - **前提環境**: Next.js 14（App Router）/ TypeScript（strict）/ Supabase / yarn
 - **関連ドキュメント**: [setup.md](./setup.md) / [specification.md](./specification.md) / [database.md](./database.md)

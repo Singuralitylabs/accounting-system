@@ -14,7 +14,7 @@ import {
   buildBudgetDeclarationReminderSampleAutoText,
 } from "@/app/utils/budgetDeclarationReminder";
 
-// TZ is pinned to Asia/Tokyo in vitest.config.ts (the app assumes JST).
+// TZ is pinned to Asia/Tokyo in vitest.config.mts (the app assumes JST).
 
 describe("findBudgetDeclarationReminderForDay", () => {
   it.each(DEFAULT_BUDGET_DECLARATION_REMINDER_DAYS)(
