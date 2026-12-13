@@ -91,6 +91,7 @@
       "Bash(rm -fr /:*)",
       "Bash(supabase db push:*)",
       "Bash(supabase db reset --linked:*)",
+      "Bash(supabase db reset --remote:*)",
       "Bash(supabase link:*)",
       "mcp__github__merge_pull_request",
       "mcp__github__delete_file",

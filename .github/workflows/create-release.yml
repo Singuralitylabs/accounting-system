@@ -160,7 +160,7 @@ jobs:
       # Check out release to detect duplicate tags (fetch tags too).
       - name: Checkout release branch with tags
         if: ${{ steps.extract.outputs.skip != 'true' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: release
           fetch-depth: 0
@@ -314,7 +314,7 @@ jobs:
     steps:
       # Check out the SHA fixed by validate (not release HEAD).
       - name: Checkout target commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.target_sha }}
           fetch-depth: 0

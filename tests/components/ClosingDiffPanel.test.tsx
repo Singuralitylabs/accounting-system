@@ -65,6 +65,7 @@ const report = (diffs: PLReportType["closingDiffs"]): PLReportType => ({
   recurringCostTotal: 100000,
   recurringCostByItem: [],
   extraExpense: { total: 0, entries: [] },
+  stripe: { sales: 0, refunds: 0, revenue: 0, fee: 0, byTarget: [] },
   adminCostTotal: 100000,
   ordinaryProfit: 20000,
   undated: { revenue: 0, matterCost: 0, adminCost: 0 },
@@ -97,6 +98,41 @@ describe("ClosingDiffPanel", () => {
     applyMutateAsync.mockReset().mockResolvedValue(undefined);
     dismissMutateAsync.mockReset().mockResolvedValue(undefined);
     undoMutateAsync.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("Stripe の振り分けを停止中は、Stripe の削除差分に停止中の理由を出し、振り分けへのリンクと振り分けの文言を出さない", () => {
+    renderWithMantine(
+      <ClosingDiffPanel
+        report={report({
+          pending: [
+            baseDiff({
+              key: "stripe_sale:7",
+              sourceType: "stripe_sale",
+              sourceId: 7,
+              kind: "removed",
+              amountChanged: false,
+              matterId: 0,
+              matterTitle: "Stripe 決済",
+              name: "体験会",
+              before: { actualAmount: 5000, team: "広報", category: "Stripe" },
+              after: null,
+              delta: -5000,
+              removedReason: "stripe_excluded",
+            }),
+          ],
+          dismissed: [],
+        })}
+        loadingMatterId={null}
+        onShowMatter={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(/確定後に案件が変更されました。/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Stripe 決済の振り分けが変更/)).toBeNull();
+    expect(screen.getByText(/Stripe 決済の計上を停止中/)).toBeInTheDocument();
+    expect(screen.queryByText("振り分けを表示")).toBeNull();
+    expect(screen.queryByText("案件を表示")).toBeNull();
   });
 
   it("差分が無い（チームリーダー等で closingDiffs が無い）場合は何も表示しない", () => {

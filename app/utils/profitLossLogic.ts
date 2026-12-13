@@ -22,6 +22,9 @@ import {
   RecurringCostItemBreakdown,
   RecurringCostLine,
   RecurringCostType,
+  StripeLine,
+  StripeSection,
+  StripeTargetBreakdown,
   TeamBreakdown,
   TitledBusinessLine,
   TitledCostLine,
@@ -31,6 +34,7 @@ import { teamLabel } from "./constants";
 import { isIncomeExtraEntry } from "./extraEntry";
 import { addMonths, toFirstOfMonth } from "./formatter";
 import { hasClassAccess } from "./permissions";
+import { StripePLSource, buildStripeMonthLines } from "./stripeAssignment";
 
 // A matter's month is the month of start_date; draft matters are excluded from aggregation.
 // category routes matter costs to per-category gross profit.
@@ -268,6 +272,8 @@ export type MonthlyReportInput = {
   recurringCosts: RecurringCostType[];
   extraEntries: ExtraEntryType[];
   adjustments: ProfitLossAdjustmentType[];
+  // Omitted = no Stripe payments (callers that never read them, and tests).
+  stripe?: StripePLSource;
   includeTeamBreakdown: boolean;
   // Orphaned adjustments / post-closing diffs (accounting / admin only).
   includeAdjustmentDetails: boolean;
@@ -456,6 +462,7 @@ export const buildLiveMonthLines = ({
   recurringCosts,
   extraEntries,
   adjustments,
+  stripe,
 }: Pick<
   MonthlyReportInput,
   | "month"
@@ -464,6 +471,7 @@ export const buildLiveMonthLines = ({
   | "recurringCosts"
   | "extraEntries"
   | "adjustments"
+  | "stripe"
 >): PLMonthLines => {
   const adjustmentIndex = buildAdjustmentIndex(adjustments, month);
 
@@ -533,7 +541,46 @@ export const buildLiveMonthLines = ({
     costs,
     recurringCosts: recurringCostLines,
     extraEntries: extraEntryLines,
+    stripe: stripe ? buildStripeMonthLines(month, stripe) : [],
   };
+};
+
+const stripeTargetKey = (line: StripeLine) =>
+  `${line.team}\u0000${line.matterId ?? ""}`;
+
+// Groups by team + matter; targets sorted by team, then matter-less first, then matter id.
+export const buildStripeSection = (
+  lines: readonly StripeLine[],
+): StripeSection => {
+  const targets = new Map<string, StripeTargetBreakdown>();
+  lines.forEach((line) => {
+    const key = stripeTargetKey(line);
+    if (!targets.has(key)) {
+      targets.set(key, {
+        team: line.team,
+        matterId: line.matterId,
+        matterTitle: line.matterTitle,
+        sales: 0,
+        refunds: 0,
+        fee: 0,
+        lines: [],
+      });
+    }
+    const target = targets.get(key)!;
+    if (line.sourceType === "stripe_sale") target.sales += line.amount;
+    if (line.sourceType === "stripe_refund") target.refunds += line.amount;
+    if (line.sourceType === "stripe_fee") target.fee += line.amount;
+    target.lines.push(line);
+  });
+  const byTarget = Array.from(targets.values()).sort(
+    (a, b) =>
+      a.team.localeCompare(b.team, "ja") ||
+      (a.matterId ?? 0) - (b.matterId ?? 0),
+  );
+  const sales = byTarget.reduce((sum, target) => sum + target.sales, 0);
+  const refunds = byTarget.reduce((sum, target) => sum + target.refunds, 0);
+  const fee = byTarget.reduce((sum, target) => sum + target.fee, 0);
+  return { sales, refunds, revenue: sales + refunds, fee, byTarget };
 };
 
 const titledBusinessLine = (
@@ -681,7 +728,9 @@ export const aggregateMonthLines = ({
   );
   const matterTotals = sumMatterBreakdowns(matterBreakdowns);
   const { extraIncome, extraExpense } = splitExtraEntries(countedExtraEntries);
-  const revenueTotal = matterTotals.revenue + extraIncome.revenue;
+  const stripe = buildStripeSection(lines.stripe);
+  const revenueTotal =
+    matterTotals.revenue + extraIncome.revenue + stripe.revenue;
   const matterCostTotal = matterTotals.cost + extraIncome.cost;
   const grossProfitTotal = revenueTotal - matterCostTotal;
 
@@ -706,8 +755,8 @@ export const aggregateMonthLines = ({
     (sum, item) => sum + item.amount,
     0,
   );
-  // Extra entry (expense) costs count as admin costs.
-  const adminCostTotal = recurringCostTotal + extraExpense.total;
+  // Extra entry (expense) costs and Stripe fees count as admin costs.
+  const adminCostTotal = recurringCostTotal + extraExpense.total + stripe.fee;
 
   // ===== Team breakdown (teamleader / accounting / admin) =====
   let byTeam: TeamBreakdown[] | undefined;
@@ -745,6 +794,14 @@ export const aggregateMonthLines = ({
     lines.recurringCosts.forEach((line) => {
       getTeamEntry(line.team).adminCost += line.actualAmount;
     });
+    lines.stripe.forEach((line) => {
+      const entry = getTeamEntry(line.team);
+      if (line.sourceType === "stripe_fee") {
+        entry.adminCost += line.amount;
+      } else {
+        entry.revenue += line.amount;
+      }
+    });
     byTeam = Array.from(teamMap.values())
       .map((entry) => ({
         ...entry,
@@ -766,6 +823,7 @@ export const aggregateMonthLines = ({
     recurringCostTotal,
     recurringCostByItem,
     extraExpense,
+    stripe,
     adminCostTotal,
     ordinaryProfit: grossProfitTotal - adminCostTotal,
     byTeam,

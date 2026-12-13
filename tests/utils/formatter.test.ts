@@ -15,7 +15,7 @@ import {
   toMonthString,
 } from "@/app/utils/formatter";
 
-// TZ is pinned to Asia/Tokyo in vitest.config.ts (the app assumes JST).
+// TZ is pinned to Asia/Tokyo in vitest.config.mts (the app assumes JST).
 
 describe("addMonths", () => {
   it("同一年内で加算する", () => {

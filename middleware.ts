@@ -31,7 +31,7 @@ export async function middleware(req: NextRequest) {
   let res = NextResponse.next({ request: req });
   const supabase = createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookies: {
         getAll() {
@@ -56,6 +56,11 @@ export async function middleware(req: NextRequest) {
           fetch: createTimeoutFetch(AUTH_FETCH_TIMEOUT_MS),
         }),
       },
+      // postgrest-js retries GETs on network failure / 503 / 520 (1s/2s/4s backoff) by default: the
+      // inner abort would no longer come back as `{ error }`, and those failures would run past the
+      // profiles outer timeout (503 at 6s) instead of redirecting. Keep it off; createPostgrestFetch
+      // already does the only retry we want (JWT issued at future).
+      db: { retry: false },
     },
   );
 

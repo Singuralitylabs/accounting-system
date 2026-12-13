@@ -16,8 +16,9 @@ export { matchesRoute };
 
 const PUBLIC_FILE_PATTERN = /\.(js|css|ico|png|jpg|jpeg|svg|gif)$/;
 
-// auth-js only wraps fetch failures and 502/503/504 in AuthRetryableFetchError; 500/501 become
-// AuthApiError. Treat every 5xx as transient. Forged/expired tokens yield 401/403, so they never match.
+// auth-js wraps fetch failures and a fixed list of 5xx (500-504, 520-530 on 2.120.0) in
+// AuthRetryableFetchError; other 5xx become AuthApiError. Treat every 5xx as transient.
+// Forged/expired tokens yield 401/403, so they never match.
 export const isTransientAuthError = (error: AuthError) =>
   isAuthRetryableFetchError(error) ||
   (isAuthApiError(error) && error.status >= 500);
@@ -30,9 +31,7 @@ export const isTransientAuthError = (error: AuthError) =>
 // while withAuthTimeout registers the outer timer synchronously, so equal delays would fire outer first.
 export const isProfilesTimeoutError = (
   error:
-    | { message?: unknown; name?: unknown; code?: unknown }
-    | null
-    | undefined,
+    { message?: unknown; name?: unknown; code?: unknown } | null | undefined,
 ): boolean => {
   if (!error) return false;
   const message = typeof error.message === "string" ? error.message : "";
@@ -48,7 +47,7 @@ export const isProfilesTimeoutError = (
 
 // Per-request timeout. @supabase/ssr injects `global.fetch` into both auth-js and PostgREST, so this
 // also covers the profiles query until headers arrive. Aborts are wrapped by auth-js `_handleRequest`
-// into AuthRetryableFetchError (status 0; verified on auth-js 2.65.1, recheck on upgrade), which
+// into AuthRetryableFetchError (status 0; verified on auth-js 2.120.0, recheck on upgrade), which
 // isTransientAuthError already catches.
 export const AUTH_FETCH_TIMEOUT_MS = 5000;
 

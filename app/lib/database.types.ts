@@ -987,6 +987,406 @@ export type Database = {
         }
         Relationships: []
       }
+      stripe_disputes: {
+        Row: {
+          amount: number
+          disputed_at: string
+          id: string
+          inserted_at: string
+          livemode: boolean
+          payment_id: number
+          reason: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          disputed_at: string
+          id: string
+          inserted_at?: string
+          livemode: boolean
+          payment_id: number
+          reason?: string | null
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          disputed_at?: string
+          id?: string
+          inserted_at?: string
+          livemode?: boolean
+          payment_id?: number
+          reason?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_disputes_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "stripe_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_events: {
+        Row: {
+          error_message: string | null
+          id: string
+          livemode: boolean
+          processed_at: string
+          received_at: string
+          status: string
+          stripe_created_at: string
+          type: string
+        }
+        Insert: {
+          error_message?: string | null
+          id: string
+          livemode: boolean
+          processed_at?: string
+          received_at?: string
+          status: string
+          stripe_created_at: string
+          type: string
+        }
+        Update: {
+          error_message?: string | null
+          id?: string
+          livemode?: boolean
+          processed_at?: string
+          received_at?: string
+          status?: string
+          stripe_created_at?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      stripe_item_mappings: {
+        Row: {
+          id: number
+          inserted_at: string
+          item_name: string
+          matter_id: number | null
+          price_id: string | null
+          product_id: string
+          team: string
+          updated_at: string
+        }
+        Insert: {
+          id?: never
+          inserted_at?: string
+          item_name: string
+          matter_id?: number | null
+          price_id?: string | null
+          product_id: string
+          team: string
+          updated_at?: string
+        }
+        Update: {
+          id?: never
+          inserted_at?: string
+          item_name?: string
+          matter_id?: number | null
+          price_id?: string | null
+          product_id?: string
+          team?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_item_mappings_matter_id_fkey"
+            columns: ["matter_id"]
+            isOneToOne: false
+            referencedRelation: "matters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_payment_assignments: {
+        Row: {
+          inserted_at: string
+          matter_id: number | null
+          payment_id: number
+          team: string
+          updated_at: string
+        }
+        Insert: {
+          inserted_at?: string
+          matter_id?: number | null
+          payment_id: number
+          team: string
+          updated_at?: string
+        }
+        Update: {
+          inserted_at?: string
+          matter_id?: number | null
+          payment_id?: number
+          team?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_payment_assignments_matter_id_fkey"
+            columns: ["matter_id"]
+            isOneToOne: false
+            referencedRelation: "matters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stripe_payment_assignments_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "stripe_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_payment_items: {
+        Row: {
+          amount: number
+          id: number
+          line_no: number
+          name: string
+          payment_id: number
+          price_id: string | null
+          product_id: string | null
+          quantity: number | null
+        }
+        Insert: {
+          amount: number
+          id?: never
+          line_no: number
+          name: string
+          payment_id: number
+          price_id?: string | null
+          product_id?: string | null
+          quantity?: number | null
+        }
+        Update: {
+          amount?: number
+          id?: never
+          line_no?: number
+          name?: string
+          payment_id?: number
+          price_id?: string | null
+          product_id?: string | null
+          quantity?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_payment_items_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "stripe_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_payments: {
+        Row: {
+          amount: number
+          charge_id: string | null
+          currency: string
+          customer_id: string | null
+          customer_name: string | null
+          fee: number | null
+          id: number
+          inserted_at: string
+          kind: string
+          livemode: boolean
+          paid_at: string
+          payment_intent_id: string | null
+          source_id: string
+          source_type: string
+          subscription_id: string | null
+          tax: number | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          charge_id?: string | null
+          currency: string
+          customer_id?: string | null
+          customer_name?: string | null
+          fee?: number | null
+          id?: never
+          inserted_at?: string
+          kind: string
+          livemode: boolean
+          paid_at: string
+          payment_intent_id?: string | null
+          source_id: string
+          source_type: string
+          subscription_id?: string | null
+          tax?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          charge_id?: string | null
+          currency?: string
+          customer_id?: string | null
+          customer_name?: string | null
+          fee?: number | null
+          id?: never
+          inserted_at?: string
+          kind?: string
+          livemode?: boolean
+          paid_at?: string
+          payment_intent_id?: string | null
+          source_id?: string
+          source_type?: string
+          subscription_id?: string | null
+          tax?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stripe_payout_transactions: {
+        Row: {
+          amount: number
+          charge_id: string | null
+          description: string | null
+          fee: number
+          id: string
+          net: number
+          payout_id: string
+          reporting_category: string
+          source_id: string | null
+          transacted_at: string
+          type: string
+        }
+        Insert: {
+          amount: number
+          charge_id?: string | null
+          description?: string | null
+          fee: number
+          id: string
+          net: number
+          payout_id: string
+          reporting_category: string
+          source_id?: string | null
+          transacted_at: string
+          type: string
+        }
+        Update: {
+          amount?: number
+          charge_id?: string | null
+          description?: string | null
+          fee?: number
+          id?: string
+          net?: number
+          payout_id?: string
+          reporting_category?: string
+          source_id?: string | null
+          transacted_at?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_payout_transactions_payout_id_fkey"
+            columns: ["payout_id"]
+            isOneToOne: false
+            referencedRelation: "stripe_payouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_payouts: {
+        Row: {
+          amount: number
+          arrival_at: string
+          automatic: boolean
+          currency: string
+          failure_message: string | null
+          id: string
+          inserted_at: string
+          livemode: boolean
+          reconciliation_status: string
+          status: string
+          stripe_created_at: string
+          transactions_synced_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          arrival_at: string
+          automatic: boolean
+          currency: string
+          failure_message?: string | null
+          id: string
+          inserted_at?: string
+          livemode: boolean
+          reconciliation_status: string
+          status: string
+          stripe_created_at: string
+          transactions_synced_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          arrival_at?: string
+          automatic?: boolean
+          currency?: string
+          failure_message?: string | null
+          id?: string
+          inserted_at?: string
+          livemode?: boolean
+          reconciliation_status?: string
+          status?: string
+          stripe_created_at?: string
+          transactions_synced_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stripe_refunds: {
+        Row: {
+          amount: number
+          id: string
+          inserted_at: string
+          livemode: boolean
+          payment_id: number
+          reason: string | null
+          refunded_at: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          id: string
+          inserted_at?: string
+          livemode: boolean
+          payment_id: number
+          reason?: string | null
+          refunded_at: string
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          id?: string
+          inserted_at?: string
+          livemode?: boolean
+          payment_id?: number
+          reason?: string | null
+          refunded_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_refunds_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "stripe_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1040,6 +1440,17 @@ export type Database = {
         Returns: {
           id: number
           name: string
+        }[]
+      }
+      get_stripe_pl_payments: {
+        Args: { p_end: string; p_start: string }
+        Returns: {
+          amount: number
+          fee: number | null
+          id: number
+          items: Json
+          paid_at: string
+          refunds: Json
         }[]
       }
       replace_budget_declaration_reminder_days: {
@@ -1122,6 +1533,14 @@ export type Database = {
         }[]
       }
       update_profiles: { Args: { p_updates: Json }; Returns: undefined }
+      upsert_stripe_payment: {
+        Args: { p_items: Json; p_payment: Json }
+        Returns: number
+      }
+      upsert_stripe_payout: {
+        Args: { p_payout: Json; p_transactions: Json }
+        Returns: undefined
+      }
       validate_member_ids: {
         Args: { target_ids: number[] }
         Returns: {

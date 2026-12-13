@@ -11,14 +11,14 @@
 
 ## 自動化の範囲
 
-| 工程                             | 自動 / 手動                                  |
-| -------------------------------- | -------------------------------------------- |
-| 差分検出・リリース PR 作成       | 自動（`release-pr.yml` を手動起動）          |
-| 本番 DB へのマイグレーション適用 | **手動**（`supabase db push`。自動化しない） |
-| Exposed schemas 確認・マージ     | 手動                                         |
-| Vercel 本番デプロイ              | 自動（`release` へのマージで発火）           |
-| 本番動作確認 → 承認              | 手動（Environment の承認）                   |
-| タグ作成・GitHub Release 公開    | 自動（承認後）                               |
+| 工程                             | 自動 / 手動                                           |
+| -------------------------------- | ----------------------------------------------------- |
+| 差分検出・リリース PR 作成       | 自動（`release-pr.yml` を手動起動）                   |
+| 本番 DB へのマイグレーション適用 | **手動**（`supabase db push --remote`。自動化しない） |
+| Exposed schemas 確認・マージ     | 手動                                                  |
+| Vercel 本番デプロイ              | 自動（`release` へのマージで発火）                    |
+| 本番動作確認 → 承認              | 手動（Environment の承認）                            |
+| タグ作成・GitHub Release 公開    | 自動（承認後）                                        |
 
 **チームリーダーのフラグ化（`profiles.is_teamleader`。migration 41）を含むリリースの適用順**: 旧アプリと新 migration、新アプリと旧 DB のどちらの組み合わせでも既存のチームリーダーが一時的に権限を失う（旧アプリは `class = 'public'` を、新アプリは `is_teamleader` を見るため）。ユーザー管理の保存も、旧アプリが `is_teamleader` を送らない間は失敗する。新アプリ＋旧 DB の間は、チームリーダーを許可するルート（`/matters/team` `/profit-loss` `/budget-declarations`）で `class` だけでは許可されないユーザーが `profiles` の `is_teamleader` 列を引いて失敗するため、チームリーダー以外にも影響しうる（admin / accounting は JWT の `user_class` だけで通る）。migration 41 を適用したら**すぐに**新アプリをデプロイする（間隔を空けない。Vercel の自動デプロイが先に走らないよう、マージのタイミングに注意する。本番動作確認の前にこの 2 つを続けて行う）。
 
@@ -46,7 +46,7 @@ GitHub の **Settings > Environments** で以下を設定する。
 
   ```bash
   read -rs PGPASSWORD && export PGPASSWORD   # パスワードを入力（画面・シェル履歴に残らない）
-  npx supabase migration list --db-url "postgresql://migration_reader.<project-ref>@<pooler のホスト>:5432/postgres"
+  npx supabase migration list --remote="postgresql://migration_reader.<project-ref>@<pooler のホスト>:5432/postgres"
   unset PGPASSWORD
   ```
 
@@ -70,13 +70,13 @@ GitHub の **Settings > Environments** で以下を設定する。
 
 ### 2. マイグレーションを手動適用する（`db push`）
 
-PR 本文のマイグレーション一覧と `supabase migration list` の履歴を突き合わせ、本番 Supabase に手動で適用する。
+PR 本文のマイグレーション一覧と `supabase migration list --remote` の履歴を突き合わせ、本番 Supabase に手動で適用する。CLI 3 はこれらのコマンドの既定の対象がローカルなので、`--remote` を忘れると本番ではなくローカルの履歴を見たり、ローカルに適用したりするだけになる（`docs/setup.md` の「Supabase CLI」）。
 
 ```bash
 supabase link --project-ref <project-ref>
-supabase migration list
-supabase db push --dry-run
-supabase db push
+supabase migration list --remote
+supabase db push --remote --dry-run
+supabase db push --remote
 ```
 
 - アプリが新しい RPC / テーブルを参照するリリースより先に（または同時に）適用すること。未適用のままアプリだけ先行すると PostgREST は `PGRST202` を返す。
@@ -91,7 +91,7 @@ supabase db push
 - 本文の `migration list` に未適用または履歴の不一致がある（Local と Remote が一致しない行がある）ことの確認（追加・変更されたマイグレーションが無いリリースでも、前回リリースの適用漏れを拾うため）
 - 上記環境変数を本番（Vercel）に登録済み（新規環境変数がある場合）
 - 後方互換でない変更の確認（後方互換でない SQL の警告がある場合。リリース分割の判断）
-- 本番 DB のバックアップ（後方互換でない SQL の警告がある場合のみ。無料プランでは自動バックアップが使えないため、`supabase db dump --linked --data-only -f data.sql` などで SQL 形式のダンプを手動で取得する。手順は `docs/setup.md`）
+- 本番 DB のバックアップ（後方互換でない SQL の警告がある場合のみ。無料プランでは自動バックアップが使えないため、`supabase db dump --remote --data-only -f data.sql` などで SQL 形式のダンプを手動で取得する。手順は `docs/setup.md`）
 - Custom Access Token Hook の有効化は適用後に行うこと（追加されたマイグレーションに `custom_access_token_hook` が含まれる場合）
 - 上記の更新内容・差分を確認済み（常に表示）
 
@@ -124,7 +124,7 @@ Vercel の本番デプロイ後に動作確認し、問題がなければ `creat
   - `200`（Required reviewers 未設定）: Environment はあるが承認者が未設定。設定して再実行する。
   - その他（5xx / 応答なし）: GitHub 側の一時障害の可能性。時間をおいて再実行する。
 - `create-release.yml` の手動実行が「マージ済みのリリース PR のマージコミットではありません」「指定バージョン X.Y.Z のリリース PR ではありません」で失敗する: マージ前に実行したか `version` が違う。マージ後に正しい `version` で実行する（上記「手動実行（workflow_dispatch）はマージ後の再実行専用」）。
-- `migration list` が「自動確認できませんでした」になる: Secret 未設定、Secret の形式不正（`SUPABASE_READONLY_DB_URL` にパスワードが含まれている等。上記「読み取り専用ロール」の形に直す）、または DB Pause。手元で `npx supabase migration list`（本番プロジェクトに link 済みの状態で実行）を実行して確認する（リリース自体はブロックされない）。`--db-url` を渡す場合も `yarn supabase ...` は使わない（上記「読み取り専用ロール」参照）。
+- `migration list` が「自動確認できませんでした」になる: Secret 未設定、Secret の形式不正（`SUPABASE_READONLY_DB_URL` にパスワードが含まれている等。上記「読み取り専用ロール」の形に直す）、または DB Pause。手元で `npx supabase migration list --remote`（本番プロジェクトに link 済みの状態で実行）を実行して確認する（リリース自体はブロックされない）。接続文字列（`--remote=<URL>`）を渡す場合も `yarn supabase ...` は使わない（上記「読み取り専用ロール」参照）。
   - ローテーション直後の場合は、Session pooler のキャッシュで一時的に認証に失敗していることがある。数分おいて再実行する。
 - `release-pr.yml` が「PR 本文に認証情報付きの URL が含まれている」または「migration list の出力にパスワードが含まれている」で失敗する: 本文（サマリー入力を含む）や `migration list` の出力に認証情報が混入している（PR は作成されない）。混入元を取り除いて再実行し、パスワードが出力に出た場合はローテーションも行う（Issue #195）。
 - タグ重複で失敗する: バージョン番号を変える。部分失敗後の再実行で同名タグが同一 SHA を指している場合は正常系として続行される。

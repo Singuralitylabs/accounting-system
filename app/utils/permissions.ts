@@ -50,6 +50,10 @@ export const ROUTE_PERMISSIONS: Record<string, Role[]> = {
   "/profit-loss": ["teamleader", "accounting", "admin"],
   "/recurring-costs": ["accounting", "admin"],
   "/extra-entries": ["accounting", "admin"],
+  // Hub for external payment services; same roles as every service page it lists.
+  "/external-payments": ["accounting", "admin"],
+  // Matches stripe_* RLS (read: accounting / admin).
+  "/stripe-payments": ["accounting", "admin"],
   "/dashboard": ["admin"],
 };
 
@@ -72,6 +76,9 @@ export const PL_CLOSING_WRITE_CLASSES: Role[] = ["accounting", "admin"];
 // Roles behind DB `auth_user_class() IN ('admin', 'accounting')` policies (closing, reminder / Slack
 // settings, all-team budget writes). Change the DB policies and this together.
 export const ACCOUNTING_ROLES: Role[] = ["accounting", "admin"];
+
+// Matches stripe_item_mappings / stripe_payment_assignments RLS (write: accounting / admin).
+export const STRIPE_ASSIGNMENT_WRITE_CLASSES: Role[] = ACCOUNTING_ROLES;
 
 // Closing/reopening a month of budget declarations. Matches budget_declaration_closings RLS
 // (write: accounting / admin); teamleaders may only view the closing state.
@@ -146,20 +153,45 @@ const NAV_ITEMS: NavItem[] = [
     description: "翌月のチーム収支の見込みを申告・確認します",
   },
   {
+    href: "/external-payments",
+    label: "外部決済サービス",
+    description: "Stripe など外部の決済サービスで受けた決済を確認します",
+  },
+  {
     href: "/dashboard",
     label: "管理画面",
     description: "ユーザー権限とマスタデータを管理します",
   },
 ];
 
-export const visibleNavItems = (
+// Cards on the /external-payments hub, one per service.
+export const EXTERNAL_PAYMENT_ITEMS: NavItem[] = [
+  {
+    href: "/stripe-payments",
+    label: "Stripe 決済",
+    description: "Stripe で受けた決済を確認します",
+  },
+];
+
+const filterByRole = (
+  items: NavItem[],
   profileClass: string | null | undefined,
   isTeamleader: boolean | null | undefined,
 ) =>
-  NAV_ITEMS.filter((item) => {
+  items.filter((item) => {
     const allowedClasses = ROUTE_PERMISSIONS[item.href];
     return (
       !allowedClasses ||
       hasClassAccess(allowedClasses, profileClass, isTeamleader)
     );
   });
+
+export const visibleNavItems = (
+  profileClass: string | null | undefined,
+  isTeamleader: boolean | null | undefined,
+) => filterByRole(NAV_ITEMS, profileClass, isTeamleader);
+
+export const visibleExternalPaymentItems = (
+  profileClass: string | null | undefined,
+  isTeamleader: boolean | null | undefined,
+) => filterByRole(EXTERNAL_PAYMENT_ITEMS, profileClass, isTeamleader);

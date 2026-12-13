@@ -11,6 +11,7 @@ on:
       - ".eslintrc.json"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/typecheck.yml"
   pull_request:
     paths:
       - "app/**"
@@ -19,6 +20,7 @@ on:
       - ".eslintrc.json"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/typecheck.yml"
   workflow_dispatch:
   # Reused by the release-PR quality gate (release-pr.yml).
   workflow_call:
@@ -28,8 +30,8 @@ jobs:
     name: Type Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: yarn
@@ -42,8 +44,8 @@ jobs:
     name: ESLint (incl. no-console / no-debugger)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: yarn

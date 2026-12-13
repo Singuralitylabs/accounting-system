@@ -7,17 +7,19 @@ on:
       - "app/**"
       - "middleware.ts"
       - "tests/**"
-      - "vitest.config.ts"
+      - "vitest.config.mts"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "app/**"
       - "middleware.ts"
       - "tests/**"
-      - "vitest.config.ts"
+      - "vitest.config.mts"
       - "package.json"
       - "yarn.lock"
+      - ".github/workflows/test.yml"
   workflow_dispatch:
   # Reused by the release-PR quality gate (release-pr.yml).
   workflow_call:
@@ -27,8 +29,8 @@ jobs:
     name: Vitest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: yarn

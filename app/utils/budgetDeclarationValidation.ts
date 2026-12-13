@@ -24,8 +24,7 @@ export type BudgetDeclarationValidationReason =
   | "item_category";
 
 export type BudgetDeclarationValidationResult =
-  | { ok: true }
-  | { ok: false; reason: BudgetDeclarationValidationReason };
+  { ok: true } | { ok: false; reason: BudgetDeclarationValidationReason };
 
 // Same domain as the entry_type CHECK. Rejecting early avoids an obscure DB error from the
 // INSERT in save_budget_declaration (migration 24); saving is atomic, so no data is lost.

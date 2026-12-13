@@ -21,8 +21,9 @@ export default function SupabaseProvider({
   const [supabase] = useState(() =>
     createBrowserClient<Database>(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { global: { fetch: createPostgrestFetch() } },
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+      // TanStack Query already retries failed queries; postgrest-js GET retries would multiply them.
+      { global: { fetch: createPostgrestFetch() }, db: { retry: false } },
     ),
   );
   const router = useRouter();
