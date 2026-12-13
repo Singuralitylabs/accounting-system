@@ -270,19 +270,24 @@ const StripePayoutList = ({
         </Text>
       ) : (
         <>
-          <Text size="sm" c="dimmed" mb="xs">
-            この月の合計（入金 {deposited.length} 件、入金額{" "}
-            {formatCurrency(payoutTotal)}。失敗・取り消しの入金を除く）
-          </Text>
-          <div className="mb-6">
-            <BreakdownTiles breakdown={total} />
-            {withoutBreakdown > 0 && (
-              <Text size="xs" c="orange.8" mt="xs">
-                内訳を取得できていない入金 {withoutBreakdown}{" "}
-                件は、内訳の合計に含まれていません。
+          {/* With a single deposit the month total repeats that payout's own breakdown. */}
+          {deposited.length >= 2 && (
+            <>
+              <Text size="sm" c="dimmed" mb="xs">
+                この月の合計（入金 {deposited.length} 件、入金額{" "}
+                {formatCurrency(payoutTotal)}。失敗・取り消しの入金を除く）
               </Text>
-            )}
-          </div>
+              <div className="mb-6">
+                <BreakdownTiles breakdown={total} />
+                {withoutBreakdown > 0 && (
+                  <Text size="xs" c="orange.8" mt="xs">
+                    内訳を取得できていない入金 {withoutBreakdown}{" "}
+                    件は、内訳の合計に含まれていません。
+                  </Text>
+                )}
+              </div>
+            </>
+          )}
           {payouts.map((payout) => (
             <PayoutCard key={payout.id} payout={payout} index={index} />
           ))}
