@@ -144,8 +144,12 @@ const MONTH_LABEL = new RegExp(
   "(?<![0-9年〜～~\\-－/／・･、,，.])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)",
 );
 
+// Anything that may tell a date or period: "12月末", "11 月", "2026年度", "3/21", "2026-11", "2026.11".
+const DATE_TEXT =
+  /[0-9〇一二三四五六七八九十]\s*[年月日]|[0-9]\s*[/／\-－]\s*[0-9]|[0-9]{4}\s*[.．]\s*[0-9]/;
+
 // Moves a month label by the months between the two dates, so "11月分" of a December line stays one
-// month behind. Only a single plain label is certain enough to rewrite; with any other month text the
+// month behind. Only a single plain label is certain enough to rewrite; with any other date text the
 // description is kept and needsCheck asks the user to look at it.
 const shiftMonthInDescription = (
   description: string,
@@ -158,25 +162,23 @@ const shiftMonthInDescription = (
   const text = description.replace(/[０-９]/g, (digit) =>
     digit.normalize("NFKC"),
   );
-  const months = text.match(/[0-9]月/g) ?? [];
-  if (months.length === 0 || shift === 0) {
+  if (shift === 0 || !DATE_TEXT.test(text)) {
     return { description, needsCheck: false };
   }
   const label = MONTH_LABEL.exec(text);
-  if (shift === null || months.length > 1 || !label) {
+  const before = text.slice(0, label?.index);
+  const after = label ? text.slice(label.index + label[0].length) : "";
+  if (shift === null || !label || DATE_TEXT.test(`${before} ${after}`)) {
     return { description, needsCheck: true };
   }
-  const [matched, year, space, month, suffix] = label;
+  const [, year, space, month, suffix] = label;
   const shifted = Number(month) - 1 + shift;
   const newYear = year
     ? `${Number(year) + Math.floor(shifted / 12)}年${space}`
     : "";
   const newMonth = (((shifted % 12) + 12) % 12) + 1;
   return {
-    description:
-      text.slice(0, label.index) +
-      `${newYear}${newMonth}月${suffix}` +
-      text.slice(label.index + matched.length),
+    description: `${before}${newYear}${newMonth}月${suffix}${after}`,
     needsCheck: false,
   };
 };
