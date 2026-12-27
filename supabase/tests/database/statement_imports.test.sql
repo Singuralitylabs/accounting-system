@@ -44,23 +44,23 @@ SELECT results_eq(
   $$VALUES (3, 0)$$,
   '同じ内容の明細が 1 つのファイルに 2 行あれば、2 行とも取り込む');
 SELECT results_eq(
-  $$SELECT import_id, inserted_count, skipped_count FROM public.import_statement_items(
+  $$SELECT import_id, inserted_count, skipped_count, skipped_lines FROM public.import_statement_items(
       (SELECT id FROM public.statement_sources), 'nov.csv',
       '[{"entry_type":"expense","item_date":"2026-11-05","payee":"AWS","amount":990},
         {"entry_type":"expense","item_date":"2026-11-06","payee":"カフェ","amount":500},
         {"entry_type":"expense","item_date":"2026-11-06","payee":"カフェ","amount":500}]')$$,
-  $$VALUES (NULL::bigint, 0, 3)$$,
+  $$VALUES (NULL::bigint, 0, 3, ARRAY[1, 2, 3])$$,
   '同じファイルをもう一度取り込んでも増えない');
 SELECT is((SELECT count(*) FROM public.statement_imports)::int, 1,
   '1 件も増えない取り込みは履歴に残さない');
 SELECT results_eq(
-  $$SELECT inserted_count, skipped_count FROM public.import_statement_items(
+  $$SELECT inserted_count, skipped_count, skipped_lines FROM public.import_statement_items(
       (SELECT id FROM public.statement_sources), 'dec.csv',
       '[{"entry_type":"expense","item_date":"2026-11-06","payee":"カフェ","amount":500},
         {"entry_type":"expense","item_date":"2026-12-01","payee":"文具","amount":1100},
         {"entry_type":"expense","item_date":"2026-12-02","payee":"書籍","amount":2200}]')$$,
-  $$VALUES (2, 1)$$,
-  '期間が重なるファイルは、新しい明細だけを取り込む');
+  $$VALUES (2, 1, ARRAY[1])$$,
+  '期間が重なるファイルは、新しい明細だけを取り込み、除いた行の位置を返す');
 SELECT is(
   (SELECT imported_by_name FROM public.statement_imports WHERE file_name = 'dec.csv'), '経理',
   '取り込んだ人の氏名を記録する');

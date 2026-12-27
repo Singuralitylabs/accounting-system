@@ -1,7 +1,8 @@
 "use client";
 
-import { Badge, Button, Paper, Table, Text } from "@mantine/core";
+import { Badge, Button, Pagination, Paper, Table, Text } from "@mantine/core";
 import Link from "next/link";
+import { useListPagination } from "@/app/hooks/useListPagination";
 import { useStatementWrite } from "@/app/hooks/useStatementWrite";
 import { teamLabel } from "@/app/utils/constants";
 import { formatCurrency, formatDateToJp } from "@/app/utils/formatter";
@@ -12,8 +13,12 @@ type Props = {
   rows: DoneRow[];
 };
 
+const PAGE_SIZE = 50;
+
 const StatementDoneList = ({ rows }: Props) => {
   const { run, isPending } = useStatementWrite();
+  const { pagedItems, page, setPage, totalPages, showPagination } =
+    useListPagination(rows, { initialPerPage: PAGE_SIZE });
 
   if (rows.length === 0) {
     return (
@@ -26,8 +31,8 @@ const StatementDoneList = ({ rows }: Props) => {
   return (
     <div className="px-4 pb-8">
       <Text size="sm" c="dimmed" mb="md">
-        承認した明細と対象外にした明細です（新しい順に 300
-        件まで）。承認済みの内容の修正・削除は経理追加収支で行います。経理追加収支を削除すると、明細は取り込み箱に戻ります。
+        承認した明細（新しい順に 300
+        件まで）と対象外にした明細です。承認済みの内容の修正・削除は経理追加収支で行います。経理追加収支を削除すると、明細は取り込み箱に戻ります。
       </Text>
       <Paper withBorder radius="md" className="overflow-x-auto">
         <Table verticalSpacing="sm" className="whitespace-nowrap">
@@ -43,7 +48,7 @@ const StatementDoneList = ({ rows }: Props) => {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map(({ item, entry }) => (
+            {pagedItems.map(({ item, entry }) => (
               <Table.Tr key={item.id}>
                 <Table.Td>
                   <Badge color={entry ? "teal" : "gray"} variant="light">
@@ -97,6 +102,14 @@ const StatementDoneList = ({ rows }: Props) => {
           </Table.Tbody>
         </Table>
       </Paper>
+      {showPagination && (
+        <Pagination
+          className="mt-4"
+          total={totalPages}
+          value={page}
+          onChange={setPage}
+        />
+      )}
     </div>
   );
 };

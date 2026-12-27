@@ -39,6 +39,7 @@ export const payeeKey = (payee: string): string => {
 
 export type InboxItem = {
   id: number;
+  importId: number;
   sourceId: number;
   sourceName: string;
   sourceKind: StatementKind;
@@ -89,8 +90,15 @@ export type ManualEntry = PastEntry & {
   expense_amount: number | null;
 };
 
+// A line imported from a statement, pending or not.
+export type KnownLine = Pick<
+  InboxItem,
+  "id" | "importId" | "sourceId" | "entryType" | "itemDate" | "amount"
+> & { payee: string; status: "pending" | "registered" | "excluded" };
+
 export type InboxReferences = {
   decisions: PastDecision[];
+  knownLines: KnownLine[];
   // extra_entries that do not come from a statement line.
   manualEntries: ManualEntry[];
   costs: {
@@ -125,18 +133,38 @@ export type Suggestion = {
   previouslyExcluded: boolean;
 };
 
-// "11月分" in last month's description becomes this month's.
+// Optional year, then "N月分" / "N月度". Not after a digit, a range mark or a slash ("1〜3月分", "2026/3月分"):
+// those are not a plain month label.
+const MONTH_LABEL =
+  /(^|[^0-9〜～~\-－/])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)/g;
+
+// Moves month labels by the months between the two dates, so "11月分" booked in December stays one
+// month behind. Other month texts (such as a due date) are left alone.
 const shiftMonthInDescription = (
   description: string,
   from: string | null,
   to: string,
 ): string => {
   if (!from) return description;
-  const fromMonth = Number(from.slice(5, 7));
-  const toMonth = Number(to.slice(5, 7));
+  const monthIndex = (date: string) =>
+    Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  const shift = monthIndex(to) - monthIndex(from);
   return description.replace(
-    new RegExp(`(^|[^0-9])0?${fromMonth}月`, "g"),
-    `$1${toMonth}月`,
+    MONTH_LABEL,
+    (
+      _,
+      prefix: string,
+      year: string | undefined,
+      space: string | undefined,
+      month: string,
+      suffix: string,
+    ) => {
+      const shifted = Number(month) - 1 + shift;
+      const newYear = year
+        ? `${Number(year) + Math.floor(shifted / 12)}年${space ?? ""}`
+        : "";
+      return `${prefix}${newYear}${(((shifted % 12) + 12) % 12) + 1}月${suffix}`;
+    },
   );
 };
 
@@ -262,6 +290,29 @@ export const findDuplicateWarnings = (
   const isExpense = item.entryType === "expense";
   const text = normalizeCell(item.payee).toUpperCase();
   const key = payeeKey(item.payee);
+
+  // The DB skips lines already imported, but not when their text reads differently (the columns were
+  // mapped again, or the issuer changed the wording). Lines of one file are never duplicates.
+  const known = references.knownLines.find(
+    (line) =>
+      line.importId !== item.importId &&
+      line.sourceId === item.sourceId &&
+      line.entryType === item.entryType &&
+      line.itemDate === item.itemDate &&
+      line.amount === item.amount &&
+      // Of two pending lines, only the later import is suspect.
+      (line.status !== "pending" || line.importId < item.importId),
+  );
+  if (known) {
+    const status = {
+      pending: "承認待ち",
+      registered: "承認済み",
+      excluded: "対象外",
+    }[known.status];
+    warnings.push(
+      `別の回に取り込んだ明細「${known.payee}」（${status}）と日付・金額が一致します`,
+    );
+  }
 
   if (item.sourceKind === "bank" && isExpense && !DEBIT.test(text)) {
     const isCardSource = references.cardSourceNames.some((name) => {

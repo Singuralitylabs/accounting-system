@@ -55,6 +55,7 @@ export const getStatementSources = async (): Promise<
 
 type ItemRow = {
   id: number;
+  import_id: number;
   source_id: number;
   entry_type: string;
   item_date: string;
@@ -64,10 +65,11 @@ type ItemRow = {
 };
 
 const ITEM_COLUMNS =
-  "id, source_id, entry_type, item_date, payee, amount, statement_sources(name, kind, payment_method)";
+  "id, import_id, source_id, entry_type, item_date, payee, amount, statement_sources(name, kind, payment_method)";
 
 const toInboxItem = (row: ItemRow): InboxItem => ({
   id: row.id,
+  importId: row.import_id,
   sourceId: row.source_id,
   sourceName: row.statement_sources.name,
   sourceKind: row.statement_sources.kind as StatementKind,
@@ -84,8 +86,12 @@ const shiftDays = (date: string, days: number): string =>
 
 type DecisionRow = {
   id: number;
+  import_id: number;
+  source_id: number;
   entry_type: string;
+  item_date: string;
   payee: string;
+  amount: number;
   tax_rate: number | null;
   updated_at: string;
   extra_entries: PastDecision["entry"];
@@ -100,6 +106,7 @@ const fetchReferences = async (
   // Covers every range findDuplicateWarnings looks at (up to 93 days back, 31 days ahead).
   const from = shiftDays(dates[0], -100);
   const to = shiftDays(dates[dates.length - 1], 40);
+  const referenceStart = from < historyStart ? from : historyStart;
   const inRangeOrNull = (column: string) =>
     `and(${column}.gte.${from},${column}.lte.${to}),${column}.is.null`;
 
@@ -116,9 +123,9 @@ const fetchReferences = async (
       supabase
         .from("statement_items")
         .select(
-          "id, entry_type, payee, tax_rate, updated_at, extra_entries(category, description, billing_target, manager_id, team, payment_method, entry_date)",
+          "id, import_id, source_id, entry_type, item_date, payee, amount, tax_rate, updated_at, extra_entries(category, description, billing_target, manager_id, team, payment_method, entry_date)",
         )
-        .gte("item_date", historyStart)
+        .gte("item_date", referenceStart)
         .or("extra_entry_id.not.is.null,excluded_at.not.is.null")
         .gt("id", afterId)
         .order("id", { ascending: true })
@@ -132,7 +139,7 @@ const fetchReferences = async (
           .select(
             "id, entry_type, category, description, billing_target, manager_id, team, payment_method, entry_date, billing_amount, expense_amount, statement_items(id)",
           )
-          .gte("entry_date", from < historyStart ? from : historyStart)
+          .gte("entry_date", referenceStart)
           .gt("id", afterId)
           .order("id", { ascending: true })
           .limit(limit)
@@ -196,6 +203,21 @@ const fetchReferences = async (
         decidedAt: row.updated_at,
         entry: row.extra_entries,
       })),
+      knownLines: [
+        ...items.map((item) => ({ ...item, status: "pending" as const })),
+        ...(decisions.data ?? []).map((row) => ({
+          id: row.id,
+          importId: row.import_id,
+          sourceId: row.source_id,
+          entryType: row.entry_type as StatementEntryType,
+          itemDate: row.item_date,
+          payee: row.payee,
+          amount: row.amount,
+          status: row.extra_entries
+            ? ("registered" as const)
+            : ("excluded" as const),
+        })),
+      ],
       manualEntries: (manualEntries.data ?? []).filter(
         (entry) => entry.statement_items === null,
       ),
@@ -283,26 +305,51 @@ export type DoneRow = {
   } | null;
 };
 
-export const DONE_LIST_LIMIT = 300;
+const REGISTERED_LIST_LIMIT = 300;
 
-// Newest DONE_LIST_LIMIT lines; older ones are reachable from the extra entries they created.
+// Newest registered lines (older ones are reachable from the extra entries they created) and every
+// excluded line, because this list is the only way back for those.
 export const getDoneStatementItems = async (): Promise<Result<DoneRow[]>> => {
-  const { data, error } = await createServerSupabase()
-    .from("statement_items")
-    .select(
-      `${ITEM_COLUMNS}, extra_entries(category, description, entry_date, team)`,
-    )
-    .or("extra_entry_id.not.is.null,excluded_at.not.is.null")
-    .order("item_date", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(DONE_LIST_LIMIT)
-    .returns<(ItemRow & { extra_entries: DoneRow["entry"] })[]>();
+  const supabase = createServerSupabase();
+  const [registered, excluded] = await Promise.all([
+    supabase
+      .from("statement_items")
+      .select(
+        `${ITEM_COLUMNS}, extra_entries(category, description, entry_date, team)`,
+      )
+      .not("extra_entry_id", "is", null)
+      .order("item_date", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(REGISTERED_LIST_LIMIT)
+      .returns<(ItemRow & { extra_entries: DoneRow["entry"] })[]>(),
+    fetchAllPages<ItemRow>((afterId, limit) =>
+      supabase
+        .from("statement_items")
+        .select(ITEM_COLUMNS)
+        .is("extra_entry_id", null)
+        .not("excluded_at", "is", null)
+        .gt("id", afterId)
+        .order("id", { ascending: true })
+        .limit(limit)
+        .returns<ItemRow[]>(),
+    ),
+  ]);
+  const error = registered.error ?? excluded.error;
   if (error) return { data: null, error };
   return {
-    data: data.map((row) => ({
-      item: toInboxItem(row),
-      entry: row.extra_entries,
-    })),
+    data: [
+      ...(registered.data ?? []).map((row) => ({
+        item: toInboxItem(row),
+        entry: row.extra_entries,
+      })),
+      ...(excluded.data ?? []).map((row) => ({
+        item: toInboxItem(row),
+        entry: null,
+      })),
+    ].sort(
+      (a, b) =>
+        b.item.itemDate.localeCompare(a.item.itemDate) || b.item.id - a.item.id,
+    ),
     error: null,
   };
 };

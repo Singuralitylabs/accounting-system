@@ -1598,6 +1598,7 @@ export type Database = {
           import_id: number | null
           inserted_count: number
           skipped_count: number
+          skipped_lines: number[]
         }[]
       }
       register_statement_items: { Args: { p_items: Json }; Returns: number }

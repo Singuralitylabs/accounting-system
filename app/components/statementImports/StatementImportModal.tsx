@@ -28,6 +28,7 @@ import {
   matchesSavedHeader,
   parseCsv,
   type StatementKind,
+  type StatementLine,
   type StatementMapping,
 } from "@/app/utils/statementCsv";
 import type { StatementSource } from "@/app/utils/supabase/statementImportData";
@@ -47,6 +48,31 @@ const PREVIEW_ROWS = 5;
 
 type CsvFile = { name: string; rows: string[][] };
 
+const LineTable = ({ lines }: { lines: StatementLine[] }) => (
+  <Table withTableBorder>
+    <Table.Thead>
+      <Table.Tr>
+        <Table.Th>日付</Table.Th>
+        <Table.Th>内容</Table.Th>
+        <Table.Th>種別</Table.Th>
+        <Table.Th className="text-right">金額（税込）</Table.Th>
+      </Table.Tr>
+    </Table.Thead>
+    <Table.Tbody>
+      {lines.map((line, index) => (
+        <Table.Tr key={index}>
+          <Table.Td>{formatDateToJp(line.itemDate)}</Table.Td>
+          <Table.Td>{line.payee}</Table.Td>
+          <Table.Td>{line.entryType === "income" ? "収入" : "支出"}</Table.Td>
+          <Table.Td className="text-right">
+            {formatCurrency(line.amount)}
+          </Table.Td>
+        </Table.Tr>
+      ))}
+    </Table.Tbody>
+  </Table>
+);
+
 const StatementImportModal = ({
   sources,
   paymentMethodList,
@@ -65,6 +91,10 @@ const StatementImportModal = ({
     null,
   );
   const [isEditingMapping, setIsEditingMapping] = useState(false);
+  // Set after an import that left lines out: the modal then shows only those.
+  const [alreadyImported, setAlreadyImported] = useState<
+    StatementLine[] | null
+  >(null);
 
   const source =
     sources.find((item) => String(item.id) === sourceValue) ?? null;
@@ -149,6 +179,7 @@ const StatementImportModal = ({
       return;
     }
     let message = "";
+    let skippedLines: StatementLine[] = [];
     const succeeded = await run(
       async () => {
         const response = await importStatement(
@@ -163,19 +194,22 @@ const StatementImportModal = ({
           lines,
         );
         if (response.error) return { error: response.error };
+        skippedLines = response.skippedLines;
         message =
           response.insertedCount === 0
             ? "すべて取り込み済みの明細でした。追加した明細はありません。"
             : `${response.insertedCount} 件を取り込みました。${
-                response.skippedCount > 0
-                  ? `取り込み済みの ${response.skippedCount} 件は除きました。`
+                skippedLines.length > 0
+                  ? `取り込み済みの ${skippedLines.length} 件は除きました。`
                   : ""
               }`;
         return {};
       },
       () => message,
     );
-    if (succeeded) onClose();
+    if (!succeeded) return;
+    if (skippedLines.length > 0) setAlreadyImported(skippedLines);
+    else onClose();
   };
 
   const columnSelect = (
@@ -203,6 +237,24 @@ const StatementImportModal = ({
       }
     />
   );
+
+  if (alreadyImported) {
+    return (
+      <Modal opened onClose={onClose} title="明細を取り込む" size="xl">
+        <Stack>
+          <Text size="sm">
+            次の {alreadyImported.length}{" "}
+            件は、日付・内容・金額が同じ明細を取り込み済みのため除きました。同じ日に同じ金額を
+            2 回払っていた場合は、除かれた分を経理追加収支から登録してください。
+          </Text>
+          <LineTable lines={alreadyImported} />
+          <Group justify="flex-end">
+            <Button onClick={onClose}>閉じる</Button>
+          </Group>
+        </Stack>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -336,30 +388,7 @@ const StatementImportModal = ({
                   {lines.length > PREVIEW_ROWS &&
                     `（先頭の ${PREVIEW_ROWS} 件を表示）`}
                 </Text>
-                <Table withTableBorder>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>日付</Table.Th>
-                      <Table.Th>内容</Table.Th>
-                      <Table.Th>種別</Table.Th>
-                      <Table.Th className="text-right">金額（税込）</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {lines.slice(0, PREVIEW_ROWS).map((line, index) => (
-                      <Table.Tr key={index}>
-                        <Table.Td>{formatDateToJp(line.itemDate)}</Table.Td>
-                        <Table.Td>{line.payee}</Table.Td>
-                        <Table.Td>
-                          {line.entryType === "income" ? "収入" : "支出"}
-                        </Table.Td>
-                        <Table.Td className="text-right">
-                          {formatCurrency(line.amount)}
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
+                <LineTable lines={lines.slice(0, PREVIEW_ROWS)} />
               </div>
             )}
             {lines.length > MAX_STATEMENT_LINES && (

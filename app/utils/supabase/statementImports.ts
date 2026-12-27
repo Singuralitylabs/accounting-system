@@ -57,7 +57,7 @@ export type StatementSourceInput = {
 };
 
 export type ImportStatementResult =
-  | { insertedCount: number; skippedCount: number; error?: undefined }
+  | { insertedCount: number; skippedLines: StatementLine[]; error?: undefined }
   | { error: AccessFailure };
 
 // Saves the source (with its mapping, so the next import skips the setup) and adds the lines that
@@ -148,7 +148,8 @@ export const importStatement = async (
   }
   return {
     insertedCount: counts.inserted_count,
-    skippedCount: counts.skipped_count,
+    // Positions are 1-based.
+    skippedLines: counts.skipped_lines.map((position) => lines[position - 1]),
   };
 };
 

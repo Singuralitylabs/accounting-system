@@ -436,7 +436,7 @@ admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは�
 
 3 テーブルとも読み書きは経理担当者・管理者のみ（支払先が分かるため、チームリーダーにも見せない。損益計算書に載った結果は extra_entries で見える）。テーブル権限も絞り、明細の日付・内容・金額は登録後の根拠になるため、取り込んだ後は変更できない（`statement_items` の UPDATE は `extra_entry_id` / `tax_rate` / `excluded_at` の列だけ、INSERT / DELETE は付与しない）。
 
-- `import_statement_items(p_source_id, p_file_name, p_items)`: 取り込み済みの明細を除いて追加し、件数を返す。取り込んだ人の氏名と連番を呼び出し側に決めさせないため SECURITY DEFINER とし、関数内でロールを判定する（`FORBIDDEN`）。1 件も増えなければ取り込みの記録も残さない。
+- `import_statement_items(p_source_id, p_file_name, p_items)`: 取り込み済みの明細を除いて追加し、件数と除いた行の位置を返す。取り込んだ人の氏名と連番を呼び出し側に決めさせないため SECURITY DEFINER とし、関数内でロールを判定する（`FORBIDDEN`）。1 件も増えなければ取り込みの記録も残さない。
 - `register_statement_items(p_items)`: 明細ごとに extra_entries へ 1 行追加して結び付ける（1 トランザクション）。SECURITY INVOKER で extra_entries の RLS と確定済みの月のロック（5.7・5.14）が適用される。明細の行をロックしてから状態を確認し、他の利用者が先に処理していれば `NOT_APPLIED` で全体を取り消す（二重登録を防ぐ）。
 
 ## 6. トリガー

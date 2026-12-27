@@ -106,14 +106,24 @@ describe("権限", () => {
 });
 
 describe("importStatement", () => {
-  it("取り込み元を保存してから明細を渡し、件数を返す", async () => {
+  it("取り込み元を保存してから明細を渡し、件数と除いた明細を返す", async () => {
     const { client, builder } = setup({
       table: { data: [{ id: 5 }] },
-      rpc: { data: [{ import_id: 1, inserted_count: 1, skipped_count: 2 }] },
+      rpc: {
+        data: [
+          {
+            import_id: 1,
+            inserted_count: 1,
+            skipped_count: 1,
+            skipped_lines: [2],
+          },
+        ],
+      },
     });
-    expect(await importStatement(source, "a.csv", [line])).toEqual({
+    const known = { ...line, payee: "y" };
+    expect(await importStatement(source, "a.csv", [line, known])).toEqual({
       insertedCount: 1,
-      skippedCount: 2,
+      skippedLines: [known],
     });
     expect(builder.insert).toHaveBeenCalledWith(
       expect.objectContaining({ name: "サンプルカード", kind: "card" }),

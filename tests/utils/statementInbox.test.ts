@@ -10,12 +10,14 @@ import {
   type InboxDraft,
   type InboxItem,
   type InboxReferences,
+  type KnownLine,
   type ManualEntry,
   type PastDecision,
 } from "@/app/utils/statementInbox";
 
 const item = (overrides: Partial<InboxItem> = {}): InboxItem => ({
   id: 1,
+  importId: 1,
   sourceId: 1,
   sourceName: "サンプルカード",
   sourceKind: "card",
@@ -59,6 +61,7 @@ const references = (
   overrides: Partial<InboxReferences> = {},
 ): InboxReferences => ({
   decisions: [],
+  knownLines: [],
   manualEntries: [],
   costs: [],
   businesses: [],
@@ -114,6 +117,30 @@ describe("buildSuggestions", () => {
       paymentMethod: "口座引き落とし",
     });
   });
+
+  it.each([
+    [
+      "2026年12月分 クラウド",
+      "2026-12-05",
+      "2027-01-05",
+      "2027年1月分 クラウド",
+    ],
+    ["11月分 クラウド", "2026-12-05", "2027-01-05", "12月分 クラウド"],
+    ["令和8年12月度", "2026-12-05", "2027-02-05", "令和9年2月度"],
+    ["1月分", "2027-01-05", "2026-12-05", "12月分"],
+    ["12月31日締め", "2026-12-05", "2027-01-05", "12月31日締め"],
+    ["1〜3月分", "2026-03-05", "2026-04-05", "1〜3月分"],
+  ])(
+    "内容の月を進んだ月数だけ動かす: %s（%s → %s）",
+    (description, from, to, expected) => {
+      const result = suggest(item({ itemDate: to }), {
+        decisions: [
+          decision({ entry: { ...pastEntry, description, entry_date: from } }),
+        ],
+      });
+      expect(result.draft.description).toBe(expected);
+    },
+  );
 
   it("複数あるときは一番新しい判断を使う", () => {
     const result = suggest(item(), {
@@ -186,6 +213,33 @@ describe("findDuplicateWarnings", () => {
 
   it("疑いがなければ空", () => {
     expect(findDuplicateWarnings(item(), references())).toEqual([]);
+  });
+
+  it("別の回に取り込んだ同じ日付・金額の明細があれば、内容が違っても知らせる", () => {
+    const target = item({ id: 10, importId: 2 });
+    const warn = (overrides: Partial<KnownLine>) =>
+      findDuplicateWarnings(
+        target,
+        references({
+          knownLines: [
+            {
+              ...item(),
+              payee: "別の表記",
+              status: "registered",
+              ...overrides,
+            },
+          ],
+        }),
+      );
+    expect(warn({})).toEqual([
+      "別の回に取り込んだ明細「別の表記」（承認済み）と日付・金額が一致します",
+    ]);
+    expect(warn({ status: "pending" })).toHaveLength(1);
+    // The earlier of two pending lines is not the suspect one.
+    expect(warn({ status: "pending", importId: 3 })).toEqual([]);
+    expect(warn({ importId: 2 })).toEqual([]);
+    expect(warn({ sourceId: 2 })).toEqual([]);
+    expect(warn({ amount: 1 })).toEqual([]);
   });
 
   it("案件の費用と金額（税別→税込）が一致すれば知らせる", () => {

@@ -51,6 +51,7 @@ const row = (
 ): InboxRow => ({
   item: {
     id,
+    importId: 1,
     sourceId: 1,
     sourceName: "サンプルカード",
     sourceKind: "card",

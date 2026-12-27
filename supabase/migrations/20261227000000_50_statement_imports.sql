@@ -124,14 +124,16 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE statement_sources, statement_impor
 
 -- ===== Import =====
 -- Adds the lines not imported yet. p_items: [{entry_type, item_date, payee, amount}] in file order.
--- Returns no import_id when every line was already imported. SECURITY DEFINER so the importer's name
+-- Returns no import_id when every line was already imported. skipped_lines holds the 1-based positions
+-- of the lines left out, so the user can spot a real second payment. SECURITY DEFINER so the importer's name
 -- and the line numbering cannot be supplied by the caller (no INSERT grant on these tables).
 CREATE OR REPLACE FUNCTION public.import_statement_items(
   p_source_id bigint,
   p_file_name text,
   p_items jsonb
 )
-RETURNS TABLE (import_id bigint, inserted_count integer, skipped_count integer)
+RETURNS TABLE (
+  import_id bigint, inserted_count integer, skipped_count integer, skipped_lines integer[])
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -140,7 +142,7 @@ DECLARE
   v_name text;
   v_import_id bigint;
   v_inserted integer;
-  v_total integer := COALESCE(jsonb_array_length(p_items), 0);
+  v_skipped integer[];
 BEGIN
   IF public.auth_user_class() IS NULL
      OR public.auth_user_class() NOT IN ('admin', 'accounting') THEN
@@ -152,35 +154,46 @@ BEGIN
   VALUES (p_source_id, p_file_name, v_name)
   RETURNING id INTO v_import_id;
 
-  INSERT INTO public.statement_items
-    (import_id, source_id, entry_type, item_date, payee, amount, occurrence)
-  SELECT v_import_id, p_source_id, i.entry_type, i.item_date, i.payee, i.amount,
-    row_number() OVER (
-      PARTITION BY i.entry_type, i.item_date, i.payee, i.amount ORDER BY i.line_no)
-  FROM (
+  WITH lines AS (
     SELECT e.value->>'entry_type' AS entry_type, (e.value->>'item_date')::date AS item_date,
       e.value->>'payee' AS payee, (e.value->>'amount')::bigint AS amount, e.line_no
     FROM jsonb_array_elements(p_items) WITH ORDINALITY AS e(value, line_no)
-  ) AS i
-  ORDER BY i.line_no
-  ON CONFLICT ON CONSTRAINT statement_items_line_key DO NOTHING;
-  GET DIAGNOSTICS v_inserted = ROW_COUNT;
+  ), numbered AS (
+    SELECT l.*, row_number() OVER (
+      PARTITION BY l.entry_type, l.item_date, l.payee, l.amount ORDER BY l.line_no) AS occurrence
+    FROM lines l
+  ), inserted AS (
+    INSERT INTO public.statement_items AS s
+      (import_id, source_id, entry_type, item_date, payee, amount, occurrence)
+    SELECT v_import_id, p_source_id, n.entry_type, n.item_date, n.payee, n.amount, n.occurrence
+    FROM numbered n
+    ORDER BY n.line_no
+    ON CONFLICT ON CONSTRAINT statement_items_line_key DO NOTHING
+    RETURNING s.entry_type, s.item_date, s.payee, s.amount, s.occurrence
+  )
+  SELECT count(i.occurrence)::integer,
+    COALESCE(array_agg(n.line_no::integer ORDER BY n.line_no) FILTER (WHERE i.occurrence IS NULL), '{}')
+  INTO v_inserted, v_skipped
+  FROM numbered n
+  LEFT JOIN inserted i
+    ON i.entry_type = n.entry_type AND i.item_date = n.item_date AND i.payee = n.payee
+    AND i.amount = n.amount AND i.occurrence = n.occurrence;
 
   IF v_inserted = 0 THEN
     DELETE FROM public.statement_imports s WHERE s.id = v_import_id;
-    RETURN QUERY SELECT NULL::bigint, 0, v_total;
+    RETURN QUERY SELECT NULL::bigint, 0, cardinality(v_skipped), v_skipped;
     RETURN;
   END IF;
 
   UPDATE public.statement_imports s
-  SET inserted_count = v_inserted, skipped_count = v_total - v_inserted
+  SET inserted_count = v_inserted, skipped_count = cardinality(v_skipped)
   WHERE s.id = v_import_id;
-  RETURN QUERY SELECT v_import_id, v_inserted, v_total - v_inserted;
+  RETURN QUERY SELECT v_import_id, v_inserted, cardinality(v_skipped), v_skipped;
 END;
 $$;
 
 COMMENT ON FUNCTION public.import_statement_items(bigint, text, jsonb) IS
-  '明細 CSV の取り込み。取り込み済みの明細は除いて追加し、追加した件数と除いた件数を返す。詳細: docs/database.md 5.20';
+  '明細 CSV の取り込み。取り込み済みの明細は除いて追加し、追加した件数・除いた件数・除いた行の位置を返す。詳細: docs/database.md 5.20';
 
 REVOKE EXECUTE ON FUNCTION public.import_statement_items(bigint, text, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.import_statement_items(bigint, text, jsonb) TO authenticated;
