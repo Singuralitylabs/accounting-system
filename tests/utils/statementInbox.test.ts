@@ -473,6 +473,9 @@ describe("findDuplicateWarnings", () => {
     expect(warn("ﾐﾎﾝｶ-ﾄﾞ (ｶ")).toHaveLength(1);
     expect(warn("ｶ)ｼﾞｴ-ｼ-ﾋﾞ-")).toHaveLength(1);
     expect(warn("VISAﾃﾞﾋﾞﾂﾄ ﾐﾎﾝｼﾖﾃﾝ")).toEqual([]);
+    // The bare word is an ATM withdrawal with the cash card.
+    expect(warn("ｶ-ﾄﾞ")).toEqual([]);
+    expect(warn("キャッシュカード 0123")).toEqual([]);
     expect(
       findDuplicateWarnings(
         { ...bankExpense, payee: "ﾐﾎﾝﾍﾟｲｶﾝﾊﾟﾆ-" },

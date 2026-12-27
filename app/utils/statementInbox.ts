@@ -387,6 +387,8 @@ const isNearBookedDate = (bookedDate: string | null, itemDate: string) => {
 // Written as foldPayee returns them (no small kana).
 const CARD_PAYMENT =
   /カード|CARD|JCB|ジエーシービー|VISA|AMEX|アメツクス|セゾン|ニコス/;
+// The bare word is how banks print an ATM withdrawal with the cash card (compared as payeeKey).
+const CASH_CARD = /^(キヤツシユ)?カード$/;
 // Debit purchases name the brand but are real expenses.
 const DEBIT = /デビツト|DEBIT/;
 
@@ -429,7 +431,7 @@ export const findDuplicateWarnings = (
       const cardKey = payeeKey(name);
       return cardKey.length >= 2 && key.includes(cardKey);
     });
-    if (isCardSource || CARD_PAYMENT.test(text)) {
+    if (isCardSource || (CARD_PAYMENT.test(text) && !CASH_CARD.test(key))) {
       warnings.push(
         "カードの引き落としの可能性があります（カードの明細と二重になります）",
       );
