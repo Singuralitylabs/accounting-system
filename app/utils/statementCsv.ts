@@ -126,7 +126,11 @@ export const parseStatementDate = (
 export const parseStatementAmount = (
   value: string | undefined,
 ): number | null => {
-  const text = normalizeCell(value).replace(/[,\s¥\\円]/g, "");
+  const text = normalizeCell(value)
+    .replace(/[,\s¥\\円]/g, "")
+    .replace(/\u2212/g, "-")
+    // Some issuers put the sign last.
+    .replace(/^(\d.*)-$/, "-$1");
   const match =
     /^([-△▲]?)(\d+)(?:\.0+)?$/.exec(text) ??
     /^(\()(\d+)(?:\.0+)?\)$/.exec(text);
@@ -187,7 +191,7 @@ export const guessMapping = (
         : null;
     const deposit =
       kind === "bank"
-        ? findColumn(header, [/^(お?預け?入れ?|お?預り|入金)/])
+        ? findColumn(header, [/^(お?預け?入れ?|お?預か?り|入金)/])
         : null;
     const amount =
       withdrawal === null && deposit === null

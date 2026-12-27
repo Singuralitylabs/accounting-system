@@ -157,6 +157,9 @@ describe("buildSuggestions", () => {
     "十一月分",
     "AWS 2026-11",
     "2026年度 年会費",
+    "11月分（10.21〜11.20）",
+    "FY2026 11月分",
+    "2026 11月分",
   ])("月が確実に分からない内容は変えず、確認を求める: %s", (description) => {
     expect(shiftMonth(description, "2026-11-05", "2026-12-05")).toEqual([
       description,

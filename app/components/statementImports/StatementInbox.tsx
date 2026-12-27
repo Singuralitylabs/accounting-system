@@ -112,10 +112,11 @@ const StatementInbox = ({
       (isClosedMonth(closedMonths, draft.entryDate)
         ? CLOSED_MONTH_LOCK_MESSAGE
         : null);
-    // Only lines that need no judgement start checked.
+    // Only lines that need no judgement start checked. A hand-entered entry (basis manual) does not tell
+    // the tax rate.
     const isReady =
       !problem &&
-      row.suggestion.basis !== "none" &&
+      row.suggestion.basis === "past" &&
       row.warnings.length === 0 &&
       !row.suggestion.previouslyExcluded &&
       !row.suggestion.needsMonthCheck;

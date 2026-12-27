@@ -68,6 +68,8 @@ describe("parseStatementAmount", () => {
     ["-500", -500],
     ["△500", -500],
     ["(500)", -500],
+    ["\u2212500", -500],
+    ["1,234-", -1234],
     ["１，９８０", 1980],
     ["1980.00", 1980],
     ["0", 0],
@@ -103,6 +105,16 @@ const cardCsv = parseCsv(
 );
 
 describe("guessMapping と extractStatementLines", () => {
+  it("「預かり金額」を入金の列と推測する", () => {
+    const rows = parseCsv(
+      "日付,摘要,支払い金額,預かり金額,差引残高\n2026/11/05,ミホン,,1000,1000",
+    );
+    expect(guessMapping(rows, "bank")).toMatchObject({
+      withdrawalColumn: 2,
+      depositColumn: 3,
+    });
+  });
+
   it("見出し付きの銀行 CSV: 出金は支出、入金は収入として読み、前書きと合計行を除く", () => {
     const mapping = guessMapping(bankCsv, "bank");
     expect(mapping).toMatchObject({

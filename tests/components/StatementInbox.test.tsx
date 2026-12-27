@@ -45,7 +45,7 @@ const row = (
   overrides: {
     itemDate?: string;
     category?: string;
-    basis?: "past" | "none";
+    basis?: "past" | "manual" | "none";
     warnings?: string[];
     needsMonthCheck?: boolean;
   } = {},
@@ -111,11 +111,13 @@ describe("StatementInbox", () => {
       row(3, "初めて", { basis: "none", category: "" }),
       row(4, "確定済みの月", { itemDate: "2026-10-05" }),
       row(5, "月が不明", { needsMonthCheck: true }),
+      row(6, "手入力の登録に似ている", { basis: "manual" }),
     ]);
     expect(checkbox("前回と同じ")).toBeChecked();
     expect(checkbox("重複あり")).not.toBeChecked();
     expect(checkbox("重複あり")).toBeEnabled();
     expect(checkbox("月が不明")).not.toBeChecked();
+    expect(checkbox("手入力の登録に似ている")).not.toBeChecked();
     expect(checkbox("初めて")).toBeDisabled();
     expect(checkbox("確定済みの月")).toBeDisabled();
 

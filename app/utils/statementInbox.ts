@@ -144,9 +144,9 @@ const MONTH_LABEL = new RegExp(
   "(?<![0-9年〜～~\\-－/／・･、,，.])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)",
 );
 
-// Anything that may tell a date or period: "12月末", "11 月", "2026年度", "3/21", "2026-11", "2026.11".
+// Anything that may tell a date or period: "12月末", "11 月", "2026年度", "3/21", "10.21〜11.20", "FY2026".
 const DATE_TEXT =
-  /[0-9〇一二三四五六七八九十]\s*[年月日]|[0-9]\s*[/／\-－]\s*[0-9]|[0-9]{4}\s*[.．]\s*[0-9]/;
+  /[0-9〇一二三四五六七八九十]\s*[年月日]|[0-9]\s*[/／\-－.．〜～~]\s*[0-9]|(?:19|20)[0-9]{2}/;
 
 // Moves a month label by the months between the two dates, so "11月分" of a December line stays one
 // month behind. Only a single plain label is certain enough to rewrite; with any other date text the
