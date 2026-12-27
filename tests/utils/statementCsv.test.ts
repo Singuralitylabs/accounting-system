@@ -222,6 +222,15 @@ describe("matchesSavedLayout", () => {
       );
     const mapping = guessMapping(csv(12), "card");
     expect(matchesSavedLayout(mapping, csv(1))).toBe(true);
+
+    const numbered = (titles: string) =>
+      parseCsv(`利用日,利用店名,${titles}\n2026/11/05,X,100,200`);
+    expect(
+      matchesSavedLayout(
+        guessMapping(numbered("支払金額1,支払金額2"), "card"),
+        numbered("支払金額2,支払金額1"),
+      ),
+    ).toBe(false);
   });
 
   it("前書きに日付と番号があっても、見出しと列の入れ替わりに気付く", () => {

@@ -215,25 +215,31 @@ const latestDecisions = (
   return latest;
 };
 
+// Newest first, with the match keys computed once: there can be thousands of lines to look up.
+const indexManualEntries = (entries: ManualEntry[]) =>
+  [...entries]
+    .sort((a, b) => (b.entry_date ?? "").localeCompare(a.entry_date ?? ""))
+    .map((entry) => ({
+      entry,
+      names: [entry.description, entry.billing_target ?? ""]
+        .map(payeeKey)
+        .filter((name) => name !== ""),
+    }));
+
 const findManualEntry = (
   item: InboxItem,
-  entries: ManualEntry[],
+  index: ReturnType<typeof indexManualEntries>,
 ): ManualEntry | undefined => {
   const key = payeeKey(item.payee);
-  return entries
-    .filter((entry) => {
-      if (entry.entry_type !== item.entryType) return false;
-      const names = [entry.description, entry.billing_target ?? ""].map(
-        payeeKey,
-      );
-      return names.some(
+  return index.find(
+    ({ entry, names }) =>
+      entry.entry_type === item.entryType &&
+      names.some(
         (name) =>
-          name !== "" &&
-          (name === key ||
-            (name.length >= MIN_PARTIAL_MATCH && key.includes(name))),
-      );
-    })
-    .sort((a, b) => (b.entry_date ?? "").localeCompare(a.entry_date ?? ""))[0];
+          name === key ||
+          (name.length >= MIN_PARTIAL_MATCH && key.includes(name)),
+      ),
+  )?.entry;
 };
 
 // The amount the user registered was not the plain calculation (mixed rates, only a part booked), so it
@@ -257,6 +263,7 @@ export const buildSuggestions = (
   references: Pick<InboxReferences, "decisions" | "manualEntries">,
 ): Map<number, Suggestion> => {
   const latest = latestDecisions(references.decisions, decisionKey);
+  const manualEntries = indexManualEntries(references.manualEntries);
   // The same payee can also be paid from another card or account, so the payment method follows the
   // source.
   const latestInSource = latestDecisions(
@@ -268,7 +275,7 @@ export const buildSuggestions = (
       const decision = latest.get(decisionKey(item));
       const manual = decision
         ? undefined
-        : findManualEntry(item, references.manualEntries);
+        : findManualEntry(item, manualEntries);
       const past = decision?.entry ?? manual ?? null;
       const taxRate =
         decision && isTaxRate(decision.taxRate)
@@ -369,13 +376,14 @@ export const findDuplicateWarnings = (
   // twice, a debit card and its bank account; there the payee has to match too). Lines of one file are never duplicates.
   const known = references.knownLines.find(
     (line) =>
-      line.importId !== item.importId &&
-      (line.sourceId === item.sourceId || payeeKey(line.payee) === key) &&
-      line.entryType === item.entryType &&
-      line.itemDate === item.itemDate &&
       line.amount === item.amount &&
+      line.itemDate === item.itemDate &&
+      line.entryType === item.entryType &&
+      line.importId !== item.importId &&
       // Of two pending lines, only the later import is suspect.
-      (line.status !== "pending" || line.importId < item.importId),
+      (line.status !== "pending" || line.importId < item.importId) &&
+      // Last, because payeeKey is slow and this runs for every pair of lines.
+      (line.sourceId === item.sourceId || payeeKey(line.payee) === key),
   );
   if (known) {
     const status = {
