@@ -151,6 +151,23 @@ describe("StatementInbox", () => {
     );
   });
 
+  it("収入の明細では、請求先を見て直せる", async () => {
+    const income = row(1, "振込 ミホン");
+    income.item.entryType = "income";
+    income.suggestion.draft.billingTarget = "振込 ミホン";
+    income.suggestion.draft.category = "協賛金";
+    renderInbox([income]);
+    fireEvent.change(screen.getByRole("textbox", { name: "請求先" }), {
+      target: { value: "見本商事" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /件を承認/ }));
+    await waitFor(() =>
+      expect(mocks.registerStatementItems).toHaveBeenCalledWith([
+        expect.objectContaining({ billing_target: "見本商事" }),
+      ]),
+    );
+  });
+
   it("登録に失敗したらエラーを出し、最新の内容を取り直す", async () => {
     mocks.registerStatementItems.mockResolvedValue({
       error: { kind: "validationFailed", message: "処理済みです" },

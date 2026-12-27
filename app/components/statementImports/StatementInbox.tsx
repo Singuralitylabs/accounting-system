@@ -344,6 +344,19 @@ const StatementInbox = ({
                               })
                             }
                           />
+                          {isIncome && (
+                            <TextInput
+                              className="mt-1"
+                              aria-label="請求先"
+                              placeholder="請求先"
+                              value={draft.billingTarget ?? ""}
+                              onChange={(event) =>
+                                editDraft(item.id, {
+                                  billingTarget: event.currentTarget.value,
+                                })
+                              }
+                            />
+                          )}
                         </Table.Td>
                         <Table.Td>
                           <Select

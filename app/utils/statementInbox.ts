@@ -302,6 +302,11 @@ export const buildSuggestions = (
             ...(decision && isAmountAdjusted(decision)
               ? ["前回は税別の金額を直しています。金額を確認してください"]
               : []),
+            ...(decision?.entry &&
+            decision.entry.entry_date?.slice(0, 7) !==
+              decision.itemDate.slice(0, 7)
+              ? ["前回は計上月を変えています。計上日を確認してください"]
+              : []),
           ],
         },
       ];
@@ -507,7 +512,7 @@ export const toRegistration = (
     category: draft.category,
     entry_date: draft.entryDate as string,
     description: draft.description.trim(),
-    billing_target: isExpense ? null : draft.billingTarget,
+    billing_target: isExpense ? null : draft.billingTarget?.trim() || null,
     manager_id: draft.managerId as number,
     team: draft.team ?? null,
     billing_amount: isExpense ? null : draft.netAmount,

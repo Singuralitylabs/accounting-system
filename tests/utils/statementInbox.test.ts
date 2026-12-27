@@ -129,7 +129,10 @@ describe("buildSuggestions", () => {
         decision({ itemDate: from, entry: { ...pastEntry, description } }),
       ],
     });
-    return [result.draft.description, result.checks.length > 0];
+    return [
+      result.draft.description,
+      result.checks.includes("内容の月を確認してください"),
+    ];
   };
 
   it.each([
@@ -198,6 +201,9 @@ describe("buildSuggestions", () => {
       ],
     });
     expect(result.draft.description).toBe("クラウド利用料 12月分");
+    expect(result.checks).toEqual([
+      "前回は計上月を変えています。計上日を確認してください",
+    ]);
   });
 
   it("別のカード・口座で払っていた支払先は、今回の取り込み元の決済方法にする", () => {
