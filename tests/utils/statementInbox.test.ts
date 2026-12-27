@@ -192,6 +192,29 @@ describe("buildSuggestions", () => {
     ]);
   });
 
+  it("月の確認が必要な明細より後の、同じ支払先の明細も確認を求める", () => {
+    const lines = [
+      item({ id: 1, itemDate: "2027-01-28" }),
+      item({ id: 2, itemDate: "2026-12-28" }),
+      item({ id: 3, itemDate: "2027-01-28", payee: "別の店" }),
+    ];
+    // November's payment slipped to December 1, so December has two.
+    const result = buildSuggestions(lines, {
+      manualEntries: [],
+      decisions: [
+        decision({
+          itemDate: "2026-12-01",
+          entry: { ...pastEntry, entry_date: "2026-12-01" },
+        }),
+      ],
+    });
+    expect([1, 2, 3].map((id) => result.get(id)?.checks)).toEqual([
+      ["内容の月を確認してください"],
+      ["内容の月を確認してください"],
+      [],
+    ]);
+  });
+
   it("前回の税別の金額が税率どおりの計算と違えば、金額の確認を求める", () => {
     const checks = (expense_amount: number, taxRate: number) =>
       suggest(item(), {
@@ -446,6 +469,16 @@ describe("findDuplicateWarnings", () => {
     expect(warn("サンプルカード")).toHaveLength(1);
     expect(warn("ミホンペイ（代表）")).toHaveLength(1);
     expect(warn("VISAデビット ミホン書店")).toEqual([]);
+    // Spellings of bank statements: "-" for the long vowel and no small kana.
+    expect(warn("ﾐﾎﾝｶ-ﾄﾞ (ｶ")).toHaveLength(1);
+    expect(warn("ｶ)ｼﾞｴ-ｼ-ﾋﾞ-")).toHaveLength(1);
+    expect(warn("VISAﾃﾞﾋﾞﾂﾄ ﾐﾎﾝｼﾖﾃﾝ")).toEqual([]);
+    expect(
+      findDuplicateWarnings(
+        { ...bankExpense, payee: "ﾐﾎﾝﾍﾟｲｶﾝﾊﾟﾆ-" },
+        references({ cardSourceNames: ["ミホンペイカンパニー"] }),
+      ),
+    ).toHaveLength(1);
     // Card statements themselves are never card payments.
     expect(
       findDuplicateWarnings(item({ payee: "ポストカード店" }), refs),

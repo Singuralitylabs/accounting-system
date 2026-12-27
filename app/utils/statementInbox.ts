@@ -28,12 +28,24 @@ export const taxExcludedAmount = (amount: number, rate: TaxRate): number => {
   return Math.sign(amount) * (magnitude - tax);
 };
 
+// Bank statements have no long vowel mark and no small kana ("ｶ-ﾄﾞ", "ﾃﾞﾋﾞﾂﾄ"), so both spellings are
+// brought to one form before comparing.
+const SMALL_KANA = "ァィゥェォッャュョヮ";
+const LARGE_KANA = "アイウエオツヤユヨワ";
+const foldPayee = (payee: string): string =>
+  normalizeCell(payee)
+    .toUpperCase()
+    .replace(/([ァ-ヶー])[-‐](?![0-9A-Z])/g, "$1ー")
+    .replace(/[ァィゥェォッャュョヮ]/g, (kana) =>
+      LARGE_KANA.charAt(SMALL_KANA.indexOf(kana)),
+    );
+
 // Key for "same payee": ignores spaces, symbols, case and digits (branch, terminal and reference
 // numbers differ between visits). Falls back to the full text when nothing else is left.
 // RegExp constructor: tsc rejects the u flag in a literal at this project's target.
 const NON_LETTERS = new RegExp("\\P{L}", "gu");
 export const payeeKey = (payee: string): string => {
-  const text = normalizeCell(payee).toUpperCase();
+  const text = foldPayee(payee);
   return text.replace(NON_LETTERS, "") || text;
 };
 
@@ -189,6 +201,8 @@ const shiftMonthInDescription = (
   };
 };
 
+const MONTH_CHECK = "内容の月を確認してください";
+
 const MIN_PARTIAL_MATCH = 4;
 
 const decisionKey = (row: { entryType: string; payee: string }): string =>
@@ -270,7 +284,7 @@ export const buildSuggestions = (
     references.decisions.filter((decision) => decision.entry !== null),
     (decision) => `${decision.sourceId}:${decisionKey(decision)}`,
   );
-  return new Map(
+  const suggestions = new Map<number, Suggestion>(
     items.map((item) => {
       const decision = latest.get(decisionKey(item));
       const manual = decision
@@ -315,7 +329,7 @@ export const buildSuggestions = (
           basis: decision?.entry ? "past" : manual ? "manual" : "none",
           previouslyExcluded: !!decision && decision.entry === null,
           checks: [
-            ...(needsCheck ? ["内容の月を確認してください"] : []),
+            ...(needsCheck ? [MONTH_CHECK] : []),
             ...(decision && isAmountAdjusted(decision)
               ? ["前回は税別の金額を直しています。金額を確認してください"]
               : []),
@@ -329,6 +343,18 @@ export const buildSuggestions = (
       ];
     }),
   );
+
+  // Once the month of one line is in doubt, so is that of every later line of the same payee.
+  const doubtful = new Set<string>();
+  [...items]
+    .sort((a, b) => a.itemDate.localeCompare(b.itemDate))
+    .forEach((item) => {
+      const { checks } = suggestions.get(item.id)!;
+      const key = decisionKey(item);
+      if (checks.includes(MONTH_CHECK)) doubtful.add(key);
+      else if (doubtful.has(key)) checks.unshift(MONTH_CHECK);
+    });
+  return suggestions;
 };
 
 // ===== Double-booking checks =====
@@ -358,9 +384,11 @@ const isNearBookedDate = (bookedDate: string | null, itemDate: string) => {
   return days >= -31 && days <= 93;
 };
 
-const CARD_PAYMENT = /カード|CARD|JCB|VISA|AMEX|アメックス|セゾン|ニコス/;
+// Written as foldPayee returns them (no small kana).
+const CARD_PAYMENT =
+  /カード|CARD|JCB|ジエーシービー|VISA|AMEX|アメツクス|セゾン|ニコス/;
 // Debit purchases name the brand but are real expenses.
-const DEBIT = /デビット|DEBIT/;
+const DEBIT = /デビツト|DEBIT/;
 
 export const findDuplicateWarnings = (
   item: InboxItem,
@@ -368,7 +396,7 @@ export const findDuplicateWarnings = (
 ): string[] => {
   const warnings: string[] = [];
   const isExpense = item.entryType === "expense";
-  const text = normalizeCell(item.payee).toUpperCase();
+  const text = foldPayee(item.payee);
   const key = payeeKey(item.payee);
 
   // The DB skips lines already imported, but not when their text reads differently (the columns were
