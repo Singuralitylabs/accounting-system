@@ -70,6 +70,7 @@ const renderView = () =>
       initialReport={null}
       canEditRecurringCosts={false}
       canEditExtraEntries={false}
+      canImportStatements={false}
       canEditAdjustments={false}
       canEditLabels={false}
       canClose={false}

@@ -1,0 +1,424 @@
+// Statement inbox: suggestions from past registrations, double-booking checks and validation
+// (pure functions). Suggestions are rules over past data only; a person approves every line.
+
+import type { StatementEntryType, StatementKind } from "./statementCsv";
+import { normalizeCell } from "./statementCsv";
+import { addMonths } from "./formatter";
+
+export const TAX_RATES = [10, 8, 0] as const;
+export type TaxRate = (typeof TAX_RATES)[number];
+
+export const TAX_RATE_LABELS: Record<TaxRate, string> = {
+  10: "10%",
+  8: "8%（軽減）",
+  0: "対象外",
+};
+
+export const isTaxRate = (value: unknown): value is TaxRate =>
+  (TAX_RATES as readonly unknown[]).includes(value);
+
+// Statement lines do not show the rate, so an unknown payee starts from the standard one.
+const DEFAULT_TAX_RATE: TaxRate = 10;
+
+// Tax = amount * rate / (100 + rate) with fractions of a yen dropped, the same rounding as the
+// Stripe screens (consumptionTax). Refunds mirror the purchase.
+export const taxExcludedAmount = (amount: number, rate: TaxRate): number => {
+  const magnitude = Math.abs(amount);
+  const tax = Math.floor((magnitude * rate) / (100 + rate));
+  return Math.sign(amount) * (magnitude - tax);
+};
+
+// Key for "same payee": ignores spaces, symbols, case and digits (branch, terminal and reference
+// numbers differ between visits). Falls back to the full text when nothing else is left.
+// RegExp constructor: tsc rejects the u flag in a literal at this project's target.
+const NON_LETTERS = new RegExp("\\P{L}", "gu");
+export const payeeKey = (payee: string): string => {
+  const text = normalizeCell(payee).toUpperCase();
+  return text.replace(NON_LETTERS, "") || text;
+};
+
+export type InboxItem = {
+  id: number;
+  sourceId: number;
+  sourceName: string;
+  sourceKind: StatementKind;
+  sourcePaymentMethod: string;
+  entryType: StatementEntryType;
+  itemDate: string;
+  payee: string;
+  amount: number; // tax included
+};
+
+// What the user reviews and edits before approving.
+export type InboxDraft = {
+  category: string;
+  entryDate: string | null;
+  description: string;
+  billingTarget: string | null;
+  managerId: number | null;
+  // null = organization-wide; undefined = not chosen yet (must be a deliberate choice).
+  team: string | null | undefined;
+  taxRate: TaxRate;
+  netAmount: number | null; // tax excluded
+  paymentMethod: string | null;
+};
+
+type PastEntry = {
+  category: string;
+  description: string;
+  billing_target: string | null;
+  manager_id: number;
+  team: string | null;
+  payment_method: string | null;
+  entry_date: string | null;
+};
+
+// A past decision on a statement line. entry = null means it was excluded.
+export type PastDecision = {
+  entryType: StatementEntryType;
+  payee: string;
+  taxRate: number | null;
+  decidedAt: string;
+  entry: PastEntry | null;
+};
+
+export type ManualEntry = PastEntry & {
+  id: number;
+  entry_type: string;
+  billing_amount: number | null;
+  expense_amount: number | null;
+};
+
+export type InboxReferences = {
+  decisions: PastDecision[];
+  // extra_entries that do not come from a statement line.
+  manualEntries: ManualEntry[];
+  costs: {
+    name: string;
+    price: number;
+    withholding: boolean;
+    date: string | null; // payment due date, else the matter's start date
+    matterTitle: string;
+  }[];
+  businesses: {
+    name: string;
+    amount: number;
+    date: string | null;
+    matterTitle: string;
+  }[];
+  recurringCosts: {
+    name: string;
+    price: number;
+    start_month: string;
+    end_month: string | null;
+  }[];
+  stripePayouts: { amount: number; date: string }[];
+  cardSourceNames: string[];
+};
+
+export type Suggestion = {
+  draft: InboxDraft;
+  // past: the same payee was registered before. manual: a hand-entered entry has a matching
+  // description. none: first time.
+  basis: "past" | "manual" | "none";
+  // The same payee was excluded last time.
+  previouslyExcluded: boolean;
+};
+
+// "11月分" in last month's description becomes this month's.
+const shiftMonthInDescription = (
+  description: string,
+  from: string | null,
+  to: string,
+): string => {
+  if (!from) return description;
+  const fromMonth = Number(from.slice(5, 7));
+  const toMonth = Number(to.slice(5, 7));
+  return description.replace(
+    new RegExp(`(^|[^0-9])0?${fromMonth}月`, "g"),
+    `$1${toMonth}月`,
+  );
+};
+
+const MIN_PARTIAL_MATCH = 4;
+
+const indexDecisions = (decisions: PastDecision[]) => {
+  const latest = new Map<string, PastDecision>();
+  for (const decision of decisions) {
+    const key = `${decision.entryType}:${payeeKey(decision.payee)}`;
+    const current = latest.get(key);
+    if (!current || current.decidedAt < decision.decidedAt) {
+      latest.set(key, decision);
+    }
+  }
+  return latest;
+};
+
+const findManualEntry = (
+  item: InboxItem,
+  entries: ManualEntry[],
+): ManualEntry | undefined => {
+  const key = payeeKey(item.payee);
+  return entries
+    .filter((entry) => {
+      if (entry.entry_type !== item.entryType) return false;
+      const names = [entry.description, entry.billing_target ?? ""].map(
+        payeeKey,
+      );
+      return names.some(
+        (name) =>
+          name !== "" &&
+          (name === key ||
+            (name.length >= MIN_PARTIAL_MATCH && key.includes(name))),
+      );
+    })
+    .sort((a, b) => (b.entry_date ?? "").localeCompare(a.entry_date ?? ""))[0];
+};
+
+export const buildSuggestions = (
+  items: InboxItem[],
+  references: Pick<InboxReferences, "decisions" | "manualEntries">,
+): Map<number, Suggestion> => {
+  const latest = indexDecisions(references.decisions);
+  return new Map(
+    items.map((item) => {
+      const decision = latest.get(`${item.entryType}:${payeeKey(item.payee)}`);
+      const manual = decision
+        ? undefined
+        : findManualEntry(item, references.manualEntries);
+      const past = decision?.entry ?? manual ?? null;
+      const taxRate =
+        decision && isTaxRate(decision.taxRate)
+          ? decision.taxRate
+          : DEFAULT_TAX_RATE;
+      const isExpense = item.entryType === "expense";
+      const draft: InboxDraft = {
+        category: past?.category ?? "",
+        entryDate: item.itemDate,
+        description: past
+          ? shiftMonthInDescription(
+              past.description,
+              past.entry_date,
+              item.itemDate,
+            )
+          : item.payee,
+        billingTarget: isExpense ? null : (past?.billing_target ?? item.payee),
+        managerId: past?.manager_id ?? null,
+        team: past ? past.team : undefined,
+        taxRate,
+        netAmount: taxExcludedAmount(item.amount, taxRate),
+        paymentMethod: isExpense
+          ? (past?.payment_method ?? item.sourcePaymentMethod)
+          : null,
+      };
+      return [
+        item.id,
+        {
+          draft,
+          basis: decision?.entry ? "past" : manual ? "manual" : "none",
+          previouslyExcluded: !!decision && decision.entry === null,
+        },
+      ];
+    }),
+  );
+};
+
+// ===== Double-booking checks =====
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysBetween = (from: string, to: string): number =>
+  (Date.parse(to) - Date.parse(from)) / DAY_MS;
+
+// Statement amounts are tax-included, booked amounts tax-excluded.
+const isSameAmount = (
+  statementAmount: number,
+  booked: number,
+  withholding = false,
+): boolean =>
+  TAX_RATES.some((rate) => {
+    const gross = booked + Math.trunc((booked * rate) / 100);
+    // 10.21% of the tax-excluded amount is withheld from the transfer.
+    const paid = withholding ? gross - Math.floor(booked * 0.1021) : gross;
+    // 1 yen tolerance: rounding of the tax differs between issuers.
+    return Math.abs(paid - statementAmount) <= 1;
+  });
+
+// Payments lag the booked date by up to about 3 months and can precede the due date a little.
+const isNearBookedDate = (bookedDate: string | null, itemDate: string) => {
+  if (!bookedDate) return false;
+  const days = daysBetween(bookedDate, itemDate);
+  return days >= -31 && days <= 93;
+};
+
+const CARD_PAYMENT = /カード|CARD|JCB|VISA|AMEX|アメックス|セゾン|ニコス/;
+// Debit purchases name the brand but are real expenses.
+const DEBIT = /デビット|DEBIT/;
+
+export const findDuplicateWarnings = (
+  item: InboxItem,
+  references: Omit<InboxReferences, "decisions">,
+): string[] => {
+  const warnings: string[] = [];
+  const isExpense = item.entryType === "expense";
+  const text = normalizeCell(item.payee).toUpperCase();
+  const key = payeeKey(item.payee);
+
+  if (item.sourceKind === "bank" && isExpense && !DEBIT.test(text)) {
+    const isCardSource = references.cardSourceNames.some((name) => {
+      const cardKey = payeeKey(name);
+      return cardKey.length >= 2 && key.includes(cardKey);
+    });
+    if (isCardSource || CARD_PAYMENT.test(text)) {
+      warnings.push(
+        "カードの引き落としの可能性があります（カードの明細と二重になります）",
+      );
+    }
+  }
+
+  if (!isExpense) {
+    const isPayout = references.stripePayouts.some(
+      (payout) =>
+        payout.amount === item.amount &&
+        Math.abs(daysBetween(payout.date, item.itemDate)) <= 5,
+    );
+    if (isPayout || /STRIPE|ストライプ/.test(text)) {
+      warnings.push("Stripe の入金の可能性があります");
+    }
+    const business = references.businesses.find(
+      (row) =>
+        isNearBookedDate(row.date, item.itemDate) &&
+        isSameAmount(item.amount, row.amount),
+    );
+    if (business) {
+      warnings.push(
+        `案件「${business.matterTitle}」の売上（${business.name}）と金額が一致します`,
+      );
+    }
+  } else {
+    const cost = references.costs.find(
+      (row) =>
+        isNearBookedDate(row.date, item.itemDate) &&
+        isSameAmount(item.amount, row.price, row.withholding),
+    );
+    if (cost) {
+      warnings.push(
+        `案件「${cost.matterTitle}」の費用（${cost.name}）と金額が一致します`,
+      );
+    }
+    const recurring = references.recurringCosts.find((row) => {
+      const month = item.itemDate.slice(0, 7);
+      if (
+        month < row.start_month.slice(0, 7) ||
+        (row.end_month && month > row.end_month.slice(0, 7))
+      ) {
+        return false;
+      }
+      const name = payeeKey(row.name);
+      return (
+        isSameAmount(item.amount, row.price) ||
+        (name.length >= 3 && key.includes(name))
+      );
+    });
+    if (recurring) {
+      warnings.push(
+        `定期費用「${recurring.name}」として計上済みの可能性があります`,
+      );
+    }
+  }
+
+  const manual = references.manualEntries.find((entry) => {
+    if (entry.entry_type !== item.entryType || !entry.entry_date) return false;
+    const booked = isExpense ? entry.expense_amount : entry.billing_amount;
+    return (
+      booked !== null &&
+      (entry.entry_date.slice(0, 7) === item.itemDate.slice(0, 7) ||
+        Math.abs(daysBetween(entry.entry_date, item.itemDate)) <= 10) &&
+      isSameAmount(item.amount, booked)
+    );
+  });
+  if (manual) {
+    warnings.push(
+      `経理追加収支「${manual.description}」と金額が一致します（登録済みの可能性があります）`,
+    );
+  }
+  return warnings;
+};
+
+// ===== Approval =====
+
+// null = can be registered.
+export const validateDraft = (
+  item: Pick<InboxItem, "entryType" | "amount">,
+  draft: InboxDraft,
+): string | null => {
+  if (draft.description.trim() === "") return "内容を入力してください";
+  if (!draft.category) return "分類を選択してください";
+  if (draft.team === undefined) return "チームを選択してください";
+  if (!draft.managerId) return "責任者を選択してください";
+  if (!draft.entryDate) return "計上日を選択してください";
+  if (!draft.netAmount) return "税別の金額を入力してください";
+  if (
+    Math.sign(draft.netAmount) !== Math.sign(item.amount) ||
+    Math.abs(draft.netAmount) > Math.abs(item.amount)
+  ) {
+    return "税別の金額が明細の金額を超えています";
+  }
+  if (item.entryType === "expense" && !draft.paymentMethod) {
+    return "決済方法を選択してください";
+  }
+  return null;
+};
+
+export type StatementRegistration = {
+  item_id: number;
+  tax_rate: TaxRate;
+  entry_type: StatementEntryType;
+  category: string;
+  entry_date: string;
+  description: string;
+  billing_target: string | null;
+  manager_id: number;
+  team: string | null;
+  billing_amount: number | null;
+  expense_amount: number | null;
+  payment_method: string | null;
+};
+
+// Call only for drafts that pass validateDraft.
+export const toRegistration = (
+  item: Pick<InboxItem, "id" | "entryType">,
+  draft: InboxDraft,
+): StatementRegistration => {
+  const isExpense = item.entryType === "expense";
+  return {
+    item_id: item.id,
+    tax_rate: draft.taxRate,
+    entry_type: item.entryType,
+    category: draft.category,
+    entry_date: draft.entryDate as string,
+    description: draft.description.trim(),
+    billing_target: isExpense ? null : draft.billingTarget,
+    manager_id: draft.managerId as number,
+    team: draft.team ?? null,
+    billing_amount: isExpense ? null : draft.netAmount,
+    expense_amount: isExpense ? draft.netAmount : null,
+    payment_method: isExpense ? draft.paymentMethod : null,
+  };
+};
+
+export const STATEMENT_TABS = [
+  { value: "inbox", label: "取り込み箱" },
+  { value: "done", label: "処理済み" },
+  { value: "history", label: "取り込み履歴" },
+] as const;
+export type StatementTab = (typeof STATEMENT_TABS)[number]["value"];
+
+export const resolveStatementTab = (
+  value: string | null | undefined,
+): StatementTab =>
+  STATEMENT_TABS.find((tab) => tab.value === value)?.value ?? "inbox";
+
+// Past data used for suggestions and shown in the done tab: long enough to see a yearly payment twice.
+const HISTORY_MONTHS = 15;
+export const statementHistoryStart = (currentMonth: string): string =>
+  `${addMonths(currentMonth, -HISTORY_MONTHS)}-01`;

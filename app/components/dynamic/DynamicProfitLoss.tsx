@@ -29,6 +29,11 @@ const DynamicProfitLoss = async () => {
     profileClass,
     isTeamleader,
   );
+  const canImportStatements = hasClassAccess(
+    ROUTE_PERMISSIONS["/statement-imports"],
+    profileClass,
+    isTeamleader,
+  );
   // No dedicated route, so check PL_ADJUSTMENT_WRITE_CLASSES directly (matches RLS accounting/admin).
   const canEditAdjustments = hasClassAccess(
     PL_ADJUSTMENT_WRITE_CLASSES,
@@ -55,6 +60,7 @@ const DynamicProfitLoss = async () => {
         initialReport={initialReport}
         canEditRecurringCosts={canEditRecurringCosts}
         canEditExtraEntries={canEditExtraEntries}
+        canImportStatements={canImportStatements}
         canEditAdjustments={canEditAdjustments}
         canEditLabels={canEditLabels}
         canClose={canClose}

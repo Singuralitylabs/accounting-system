@@ -45,6 +45,9 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 | stripe_disputes                  | Stripe のチャージバック                                                                          |
 | stripe_item_mappings             | Stripe の商品（価格）ID → チーム・案件の振り分け表                                               |
 | stripe_payment_assignments       | Stripe 決済 1 件単位のチーム・案件の割り当て（振り分け表より優先）                               |
+| statement_sources                | 明細 CSV の取り込み元（カード・口座）と列の対応                                                  |
+| statement_imports                | 明細 CSV の取り込み 1 回分の記録                                                                 |
+| statement_items                  | 取り込んだ明細（取り込み箱）。承認すると extra_entries と結び付く                                |
 | budget_recurring_items           | 事前収支申告の定期明細マスタ（新規申告作成時に明細へ展開）                                       |
 | profit_loss_adjustments          | 損益調整（案件・定期費用の実績額修正の差分）                                                     |
 | profit_loss_labels               | 損益計算書上の表示タイトル（案件・明細名の上書き）                                               |
@@ -191,6 +194,16 @@ Stripe 決済をチームに振り分け、損益計算書に計上するため�
 - `stripe_payment_assignments`: 決済 1 件単位の割り当て（`payment_id` が主キー、決済の削除で CASCADE）。振り分け表で解決できない決済と例外用。
 - 両表とも `matter_id` は matters への FK（`ON DELETE SET NULL`）。現在の画面からは案件を設定しない（`docs/specification.md` 4.21.4。列は再開に備えて残す）。案件を削除してもチームの振り分けは残る。案件のチームを変えると、トリガー `sync_stripe_routing_team`（SECURITY DEFINER。案件の所有者は両表に書き込めないため）がその案件を指定した行の `team` を案件のチームに合わせる（案件の削除後も変更後のチームが残るように）。`stripe_payment_items` は再送のたびに全置換され行 ID が安定しないため、明細ではなく商品・価格 ID と決済 ID に紐づける。
 - 損益計算書は振り分けを変えると過去の月にも遡って変わる。確定済みの月は確定明細（3.16）から表示し、振り分けの変更は確定後の変更として検知する（3.17）。
+
+### 3.21 明細の取り込み（statement_sources / statement_imports / statement_items）
+
+カード・銀行の明細 CSV の取り込み（migration 50。仕様は `docs/specification.md` 4.22）。
+
+- `statement_sources.mapping`: CSV の列の対応（形は `app/utils/statementCsv.ts` の `StatementMapping`）。
+- `statement_items` の状態は列を持たず導出する: `extra_entry_id` あり = 登録済み、`excluded_at` あり = 対象外、どちらもなし = 未処理。`extra_entry_id` は `ON DELETE SET NULL` のため、経理追加収支を削除すると未処理に戻る。
+- `amount` は明細に書かれた税込額（返金はマイナス）。登録時の税率を `tax_rate` に残し、次回の提案に使う。
+- 重複の除外は UNIQUE（取り込み元・日付・内容・収支・金額・`occurrence`）で行う。`occurrence` は 1 ファイル内の同じ内容の行に振る連番で、本当に 2 回あった支払いを 1 件にまとめないためのもの。
+- `statement_imports` を削除するとその回の明細も消える（CASCADE）。登録済みの明細があれば BEFORE DELETE トリガーが `STATEMENT_ITEM_REGISTERED` で拒否する。
 
 ## 4. 列挙型
 
@@ -418,6 +431,13 @@ admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは�
 
 - `stripe_item_mappings` / `stripe_payment_assignments`: SELECT は admin / accounting とチームリーダー（損益計算書で振り分けを解決するため。顧客情報は持たない）。INSERT / UPDATE / DELETE は admin / accounting のみ。
 - `get_stripe_pl_payments(p_start, p_end)`: 期間内に決済または返金があった決済の金額・手数料・明細（商品 ID・価格 ID・項目名）・返金を返す。チームリーダーは stripe_payments を読めないため SECURITY DEFINER で、顧客名・顧客 ID は返さない。admin / accounting / チームリーダー以外には 0 行を返す（エラーにしない）。anon は EXECUTE 不可。
+
+### 5.20 明細の取り込み（migration 50）
+
+3 テーブルとも読み書きは経理担当者・管理者のみ（支払先が分かるため、チームリーダーにも見せない。損益計算書に載った結果は extra_entries で見える）。テーブル権限も絞り、明細の日付・内容・金額は登録後の根拠になるため、取り込んだ後は変更できない（`statement_items` の UPDATE は `extra_entry_id` / `tax_rate` / `excluded_at` の列だけ、INSERT / DELETE は付与しない）。
+
+- `import_statement_items(p_source_id, p_file_name, p_items)`: 取り込み済みの明細を除いて追加し、件数を返す。取り込んだ人の氏名と連番を呼び出し側に決めさせないため SECURITY DEFINER とし、関数内でロールを判定する（`FORBIDDEN`）。1 件も増えなければ取り込みの記録も残さない。
+- `register_statement_items(p_items)`: 明細ごとに extra_entries へ 1 行追加して結び付ける（1 トランザクション）。SECURITY INVOKER で extra_entries の RLS と確定済みの月のロック（5.7・5.14）が適用される。明細の行をロックしてから状態を確認し、他の利用者が先に処理していれば `NOT_APPLIED` で全体を取り消す（二重登録を防ぐ）。
 
 ## 6. トリガー
 

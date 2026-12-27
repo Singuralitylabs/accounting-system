@@ -22,6 +22,9 @@ vi.mock("@/app/utils/supabase/extraEntries", () => ({
   getPreviousMonthExtraEntries: vi.fn(),
   copyExtraEntriesFromPreviousMonth: vi.fn(),
 }));
+vi.mock("@/app/hooks/useStatementOrigins", () => ({
+  useStatementOrigins: () => ({ data: undefined }),
+}));
 vi.mock("@/app/hooks/useClosedMonths", () => ({
   useClosedMonths: () => ({
     closedMonths: new Set<string>(),

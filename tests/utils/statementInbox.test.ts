@@ -1,0 +1,360 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildSuggestions,
+  findDuplicateWarnings,
+  payeeKey,
+  statementHistoryStart,
+  taxExcludedAmount,
+  toRegistration,
+  validateDraft,
+  type InboxDraft,
+  type InboxItem,
+  type InboxReferences,
+  type ManualEntry,
+  type PastDecision,
+} from "@/app/utils/statementInbox";
+
+const item = (overrides: Partial<InboxItem> = {}): InboxItem => ({
+  id: 1,
+  sourceId: 1,
+  sourceName: "サンプルカード",
+  sourceKind: "card",
+  sourcePaymentMethod: "クレジットカード",
+  entryType: "expense",
+  itemDate: "2026-12-05",
+  payee: "SAMPLE CLOUD",
+  amount: 13200,
+  ...overrides,
+});
+
+const pastEntry = {
+  category: "通信費",
+  description: "クラウド利用料 11月分",
+  billing_target: null,
+  manager_id: 3,
+  team: "事務局",
+  payment_method: "口座引き落とし",
+  entry_date: "2026-11-05",
+};
+
+const decision = (overrides: Partial<PastDecision> = {}): PastDecision => ({
+  entryType: "expense",
+  payee: "SAMPLE CLOUD",
+  taxRate: 0,
+  decidedAt: "2026-11-30T00:00:00Z",
+  entry: pastEntry,
+  ...overrides,
+});
+
+const manualEntry = (overrides: Partial<ManualEntry> = {}): ManualEntry => ({
+  ...pastEntry,
+  id: 9,
+  entry_type: "expense",
+  billing_amount: null,
+  expense_amount: 12000,
+  ...overrides,
+});
+
+const references = (
+  overrides: Partial<InboxReferences> = {},
+): InboxReferences => ({
+  decisions: [],
+  manualEntries: [],
+  costs: [],
+  businesses: [],
+  recurringCosts: [],
+  stripePayouts: [],
+  cardSourceNames: [],
+  ...overrides,
+});
+
+const suggest = (target: InboxItem, refs: Partial<InboxReferences> = {}) =>
+  buildSuggestions([target], references(refs)).get(target.id)!;
+
+describe("taxExcludedAmount", () => {
+  it.each([
+    [1100, 10, 1000],
+    [1080, 8, 1000],
+    [1000, 0, 1000],
+    [999, 10, 909],
+    [-1100, 10, -1000],
+  ] as const)("税込 %d 円・税率 %d%% → 税別 %d 円", (amount, rate, net) => {
+    expect(taxExcludedAmount(amount, rate)).toBe(net);
+  });
+});
+
+describe("payeeKey", () => {
+  it("数字・記号・空白・大文字小文字・全角半角の違いを無視する", () => {
+    expect(payeeKey("Sample Cloud 202611")).toBe(
+      payeeKey("ＳＡＭＰＬＥ　ＣＬＯＵＤ"),
+    );
+    expect(payeeKey("ﾐﾎﾝｽﾄｱ-123")).toBe(payeeKey("ミホンストア 45"));
+  });
+
+  it("文字が残らないときは元の内容で比べる", () => {
+    expect(payeeKey("123")).toBe("123");
+  });
+});
+
+describe("buildSuggestions", () => {
+  it("同じ支払先の前回の登録から、分類・チーム・責任者・税率・決済方法を引き継ぐ", () => {
+    const result = suggest(item({ payee: "Sample Cloud 12" }), {
+      decisions: [decision()],
+    });
+    expect(result.basis).toBe("past");
+    expect(result.draft).toEqual({
+      category: "通信費",
+      entryDate: "2026-12-05",
+      description: "クラウド利用料 12月分",
+      billingTarget: null,
+      managerId: 3,
+      team: "事務局",
+      taxRate: 0,
+      netAmount: 13200,
+      paymentMethod: "口座引き落とし",
+    });
+  });
+
+  it("複数あるときは一番新しい判断を使う", () => {
+    const result = suggest(item(), {
+      decisions: [
+        decision({ decidedAt: "2026-11-30T00:00:00Z" }),
+        decision({
+          decidedAt: "2026-10-30T00:00:00Z",
+          entry: { ...pastEntry, category: "会議費" },
+        }),
+      ],
+    });
+    expect(result.draft.category).toBe("通信費");
+  });
+
+  it("前回対象外にした支払先は、その旨を返して候補を埋めない", () => {
+    const result = suggest(item(), { decisions: [decision({ entry: null })] });
+    expect(result.previouslyExcluded).toBe(true);
+    expect(result.basis).toBe("none");
+    expect(result.draft.category).toBe("");
+  });
+
+  it("収入と支出の判断は混ぜない", () => {
+    expect(
+      suggest(item({ entryType: "income" }), { decisions: [decision()] }).basis,
+    ).toBe("none");
+  });
+
+  it("明細からの登録がなければ、手入力の経理追加収支の内容から探す", () => {
+    const result = suggest(item({ payee: "SAMPLE CLOUD JAPAN" }), {
+      manualEntries: [manualEntry({ description: "Sample Cloud" })],
+    });
+    expect(result.basis).toBe("manual");
+    expect(result.draft.team).toBe("事務局");
+  });
+
+  it("初めての支払先は分類・チーム・責任者を空のままにし、税率は 10% で計算する", () => {
+    const result = suggest(item());
+    expect(result.basis).toBe("none");
+    expect(result.draft).toMatchObject({
+      category: "",
+      team: undefined,
+      managerId: null,
+      taxRate: 10,
+      netAmount: 12000,
+      description: "SAMPLE CLOUD",
+      paymentMethod: "クレジットカード",
+    });
+  });
+
+  it("前回が全体共通なら、チームは未選択ではなく全体共通になる", () => {
+    const result = suggest(item(), {
+      decisions: [decision({ entry: { ...pastEntry, team: null } })],
+    });
+    expect(result.draft.team).toBeNull();
+  });
+});
+
+describe("findDuplicateWarnings", () => {
+  const bankExpense = item({
+    sourceKind: "bank",
+    sourceName: "サンプル銀行",
+    payee: "ミホンデザイン",
+    amount: 55000,
+  });
+  const bankIncome = item({
+    ...bankExpense,
+    entryType: "income",
+    payee: "カ)ミホン",
+  });
+
+  it("疑いがなければ空", () => {
+    expect(findDuplicateWarnings(item(), references())).toEqual([]);
+  });
+
+  it("案件の費用と金額（税別→税込）が一致すれば知らせる", () => {
+    const cost = {
+      name: "デザイン費",
+      price: 50000,
+      withholding: false,
+      date: "2026-11-30",
+      matterTitle: "見本サイト制作",
+    };
+    expect(
+      findDuplicateWarnings(bankExpense, references({ costs: [cost] })),
+    ).toEqual(["案件「見本サイト制作」の費用（デザイン費）と金額が一致します"]);
+    expect(
+      findDuplicateWarnings(
+        bankExpense,
+        references({ costs: [{ ...cost, date: "2026-06-30" }] }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("源泉徴収ありの費用は、差し引いた振込額と比べる", () => {
+    const warnings = findDuplicateWarnings(
+      { ...bankExpense, amount: 55000 - 5105 },
+      references({
+        costs: [
+          {
+            name: "講師料",
+            price: 50000,
+            withholding: true,
+            date: "2026-12-01",
+            matterTitle: "見本講座",
+          },
+        ],
+      }),
+    );
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("案件の売上と一致する入金を知らせる", () => {
+    expect(
+      findDuplicateWarnings(
+        bankIncome,
+        references({
+          businesses: [
+            {
+              name: "見本商事",
+              amount: 50000,
+              date: "2026-12-10",
+              matterTitle: "見本案件",
+            },
+          ],
+        }),
+      ),
+    ).toEqual(["案件「見本案件」の売上（見本商事）と金額が一致します"]);
+  });
+
+  it("定期費用は、適用期間内で金額か名前が一致すれば知らせる", () => {
+    const recurring = {
+      name: "Sample Cloud",
+      price: 1,
+      start_month: "2026-04-01",
+      end_month: null as string | null,
+    };
+    expect(
+      findDuplicateWarnings(
+        item(),
+        references({ recurringCosts: [recurring] }),
+      ),
+    ).toHaveLength(1);
+    expect(
+      findDuplicateWarnings(
+        item(),
+        references({
+          recurringCosts: [{ ...recurring, end_month: "2026-11-01" }],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("銀行からのカードの引き落としを知らせ、デビット払いは知らせない", () => {
+    const refs = references({ cardSourceNames: ["ミホンペイ（代表）"] });
+    const warn = (payee: string) =>
+      findDuplicateWarnings({ ...bankExpense, payee }, refs);
+    expect(warn("サンプルカード")).toHaveLength(1);
+    expect(warn("ミホンペイ（代表）")).toHaveLength(1);
+    expect(warn("VISAデビット ミホン書店")).toEqual([]);
+    // Card statements themselves are never card payments.
+    expect(
+      findDuplicateWarnings(item({ payee: "ポストカード店" }), refs),
+    ).toEqual([]);
+  });
+
+  it("Stripe の入金と同額・近い日付の入金を知らせる", () => {
+    const refs = (date: string) =>
+      references({ stripePayouts: [{ amount: 55000, date }] });
+    expect(findDuplicateWarnings(bankIncome, refs("2026-12-04"))).toEqual([
+      "Stripe の入金の可能性があります",
+    ]);
+    expect(findDuplicateWarnings(bankIncome, refs("2026-11-20"))).toEqual([]);
+  });
+
+  it("同じ月に手入力した経理追加収支と同額なら知らせ、前月の分は知らせない", () => {
+    const warn = (entry_date: string) =>
+      findDuplicateWarnings(
+        item({ itemDate: "2026-12-20" }),
+        references({ manualEntries: [manualEntry({ entry_date })] }),
+      );
+    expect(warn("2026-12-01")).toHaveLength(1);
+    expect(warn("2026-11-20")).toEqual([]);
+  });
+});
+
+describe("validateDraft と toRegistration", () => {
+  const draft: InboxDraft = {
+    category: "通信費",
+    entryDate: "2026-12-05",
+    description: " クラウド ",
+    billingTarget: null,
+    managerId: 3,
+    team: null,
+    taxRate: 10,
+    netAmount: 12000,
+    paymentMethod: "クレジットカード",
+  };
+
+  it("必須の項目がそろっていれば登録できる", () => {
+    expect(validateDraft(item(), draft)).toBeNull();
+  });
+
+  it.each([
+    [{ category: "" }, "分類"],
+    [{ team: undefined }, "チーム"],
+    [{ managerId: null }, "責任者"],
+    [{ entryDate: null }, "計上日"],
+    [{ description: " " }, "内容"],
+    [{ netAmount: null }, "金額"],
+    [{ netAmount: 0 }, "金額"],
+    [{ netAmount: 13201 }, "金額"],
+    [{ netAmount: -12000 }, "金額"],
+    [{ paymentMethod: null }, "決済方法"],
+  ])("%o では登録できない", (updates, word) => {
+    expect(validateDraft(item(), { ...draft, ...updates })).toContain(word);
+  });
+
+  it("支出は経費、収入は請求額として登録する", () => {
+    expect(toRegistration(item(), draft)).toMatchObject({
+      item_id: 1,
+      description: "クラウド",
+      expense_amount: 12000,
+      billing_amount: null,
+      payment_method: "クレジットカード",
+    });
+    expect(
+      toRegistration(item({ entryType: "income" }), {
+        ...draft,
+        billingTarget: "見本商事",
+      }),
+    ).toMatchObject({
+      expense_amount: null,
+      billing_amount: 12000,
+      payment_method: null,
+      billing_target: "見本商事",
+    });
+  });
+});
+
+describe("statementHistoryStart", () => {
+  it("15 か月前の月初を返す", () => {
+    expect(statementHistoryStart("2026-12")).toBe("2025-09-01");
+  });
+});

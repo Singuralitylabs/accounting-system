@@ -9,6 +9,7 @@ import {
   useUpsertExtraEntry,
 } from "@/app/hooks/useExtraEntryData";
 import { useClosedMonths } from "@/app/hooks/useClosedMonths";
+import { useStatementOrigins } from "@/app/hooks/useStatementOrigins";
 import { useSaveRefreshLock } from "@/app/hooks/useSaveRefreshLock";
 import {
   CLOSED_MONTH_LOCK_MESSAGE,
@@ -21,7 +22,11 @@ import {
   teamLabel,
 } from "@/app/utils/constants";
 import { selectChangedExtraEntries } from "@/app/utils/extraEntry";
-import { toFirstOfMonth } from "@/app/utils/formatter";
+import {
+  formatCurrency,
+  formatDateToJp,
+  toFirstOfMonth,
+} from "@/app/utils/formatter";
 import { notifyError, notifySuccess } from "@/app/utils/notify";
 import { confirmAction } from "@/app/utils/confirmAction";
 import { LoadingSpinner } from "../LoadingSpinner";
@@ -151,6 +156,11 @@ const ExtraEntryList = ({
   const visibleRows = rows.filter((row) => !row.isRemoved);
   const incomeRows = visibleRows.filter((row) => row.entry_type === "income");
   const expenseRows = visibleRows.filter((row) => row.entry_type === "expense");
+
+  const { data: statementOrigins } = useStatementOrigins(
+    month,
+    extraEntryList?.map((entry) => entry.id) ?? [],
+  );
 
   const { data: suggestionEntries } =
     useExtraEntrySuggestions(initialSuggestions);
@@ -368,15 +378,29 @@ const ExtraEntryList = ({
       </div>
     );
 
-  const renderDescriptionInput = (row: ExtraEntryInListType) => (
-    <Autocomplete
-      value={row.description}
-      placeholder="内容を入力"
-      data={descriptionSuggestions}
-      disabled={isRowLocked(row) || formLocked}
-      onChange={(value) => handleUpdateRow(row.id, { description: value })}
-    />
-  );
+  const renderDescriptionInput = (row: ExtraEntryInListType) => {
+    const origin = row.isNew
+      ? undefined
+      : statementOrigins?.find((item) => item.extra_entry_id === row.id);
+    return (
+      <>
+        <Autocomplete
+          value={row.description}
+          placeholder="内容を入力"
+          data={descriptionSuggestions}
+          disabled={isRowLocked(row) || formLocked}
+          onChange={(value) => handleUpdateRow(row.id, { description: value })}
+        />
+        {origin && (
+          <p className="mt-1 text-xs text-gray-500">
+            取り込み元: {origin.statement_sources.name}{" "}
+            {formatDateToJp(origin.item_date)} {origin.payee}{" "}
+            {formatCurrency(origin.amount)}（税込）
+          </p>
+        )}
+      </>
+    );
+  };
 
   const renderManagerSelect = (row: ExtraEntryInListType) => (
     <Select

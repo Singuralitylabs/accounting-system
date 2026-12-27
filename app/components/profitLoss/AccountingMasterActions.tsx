@@ -6,6 +6,7 @@ import Link from "next/link";
 type Props = {
   canEditRecurringCosts: boolean;
   canEditExtraEntries: boolean;
+  canImportStatements: boolean;
   // Target month shown on the statement; carried to the extra-entries link as `?month=`.
   month?: string; // "YYYY-MM"
 };
@@ -14,9 +15,10 @@ type Props = {
 const AccountingMasterActions = ({
   canEditRecurringCosts,
   canEditExtraEntries,
+  canImportStatements,
   month,
 }: Props) => {
-  if (!canEditRecurringCosts && !canEditExtraEntries) {
+  if (!canEditRecurringCosts && !canEditExtraEntries && !canImportStatements) {
     return null;
   }
 
@@ -30,6 +32,16 @@ const AccountingMasterActions = ({
           variant="light"
         >
           定期費用マスタを管理
+        </Button>
+      )}
+      {canImportStatements && (
+        <Button
+          component={Link}
+          href="/statement-imports"
+          size="xs"
+          variant="light"
+        >
+          明細を取り込む
         </Button>
       )}
       {canEditExtraEntries && (
