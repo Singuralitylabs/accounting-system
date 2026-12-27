@@ -237,6 +237,28 @@ describe("buildSuggestions", () => {
     expect(result.draft.category).toBe("通信費");
   });
 
+  it("まとめて承認した明細どうしでは、日付が新しい明細の登録を使う", () => {
+    const older = decision({
+      itemDate: "2026-10-05",
+      entry: { ...pastEntry, category: "会議費", entry_date: "2026-10-05" },
+    });
+    for (const decisions of [
+      [older, decision()],
+      [decision(), older],
+    ]) {
+      expect(suggest(item(), { decisions }).draft.category).toBe("通信費");
+    }
+  });
+
+  it("前回請求先を空にした支払先は、空のままにする", () => {
+    const income = item({ entryType: "income" });
+    expect(suggest(income).draft.billingTarget).toBe("SAMPLE CLOUD");
+    expect(
+      suggest(income, { decisions: [decision({ entryType: "income" })] }).draft
+        .billingTarget,
+    ).toBeNull();
+  });
+
   it("前回対象外にした支払先は、その旨を返して候補を埋めない", () => {
     const result = suggest(item(), { decisions: [decision({ entry: null })] });
     expect(result.previouslyExcluded).toBe(true);

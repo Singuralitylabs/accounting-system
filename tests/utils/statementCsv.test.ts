@@ -215,6 +215,27 @@ describe("matchesSavedLayout", () => {
     expect(matchesSavedLayout(mapping, changed)).toBe(false);
   });
 
+  it("前書きに日付と番号があっても、見出しと列の入れ替わりに気付く", () => {
+    const csv = (titles: string) =>
+      parseCsv(
+        `店番,123,口座番号,1234567,照会日,2026/12/01\n日付,${titles},残高,摘要\n2026/11/05,100,,900,X\n2026/11/06,,50,950,Y`,
+      );
+    const original = csv("お支払金額,お預り金額");
+    const mapping = guessMapping(original, "bank");
+    expect(mapping).toMatchObject({
+      dateColumn: 0,
+      withdrawalColumn: 1,
+      depositColumn: 2,
+    });
+    expect(extractStatementLines(original, mapping, "bank").lines).toHaveLength(
+      2,
+    );
+    expect(matchesSavedLayout(mapping, original)).toBe(true);
+    expect(matchesSavedLayout(mapping, csv("お預り金額,お支払金額"))).toBe(
+      false,
+    );
+  });
+
   it("日本語でない見出し・見出しのない CSV でも、列の変化に気付く", () => {
     const english = parseCsv("Date,Description,Amount\n2026/11/05,X,100");
     const mapping = guessMapping(english, "card");

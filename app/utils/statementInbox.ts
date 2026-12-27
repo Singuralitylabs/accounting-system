@@ -202,7 +202,13 @@ const latestDecisions = (
   for (const decision of decisions) {
     const key = keyOf(decision);
     const current = latest.get(key);
-    if (!current || current.decidedAt < decision.decidedAt) {
+    // Lines approved together share decidedAt; the newest line then counts as the latest.
+    if (
+      !current ||
+      current.decidedAt < decision.decidedAt ||
+      (current.decidedAt === decision.decidedAt &&
+        current.itemDate <= decision.itemDate)
+    ) {
       latest.set(key, decision);
     }
   }
@@ -281,7 +287,11 @@ export const buildSuggestions = (
         category: past?.category ?? "",
         entryDate: item.itemDate,
         description,
-        billingTarget: isExpense ? null : (past?.billing_target ?? item.payee),
+        billingTarget: isExpense
+          ? null
+          : past
+            ? past.billing_target
+            : item.payee,
         managerId: past?.manager_id ?? null,
         team: past ? past.team : undefined,
         taxRate,

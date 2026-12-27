@@ -237,7 +237,7 @@ describe("copyExtraEntriesFromPreviousMonth の書き込み（copy_extra_entries
   // check and INSERT happen inside copy_extra_entries, so fail on any direct INSERT into extra_entries.
   const setupCopy = (
     closedMonths: string[],
-    sources: ExtraEntryType[],
+    sources: (ExtraEntryType & { statement_items?: { id: number } })[],
     response: CopyResponse,
   ) => {
     const calls: CopyArgs[] = [];
@@ -257,7 +257,8 @@ describe("copyExtraEntriesFromPreviousMonth の書き込み（copy_extra_entries
         select: () => query,
         in: () => query,
         gte: () => query,
-        lt: () => Promise.resolve({ data: sources, error: null }),
+        lt: () => query,
+        returns: () => Promise.resolve({ data: sources, error: null }),
         insert: () => {
           throw new Error("extra_entries へ直接 INSERT してはならない");
         },
@@ -307,6 +308,21 @@ describe("copyExtraEntriesFromPreviousMonth の書き込み（copy_extra_entries
       }),
     ]);
     expect(calls[0].p_rows[0]).not.toHaveProperty("id");
+  });
+
+  it("カード・銀行の明細から登録した行はコピーしない", async () => {
+    const calls = setupCopy(
+      [],
+      [
+        saved(1, "2026-08-10"),
+        { ...saved(2, "2026-08-11"), statement_items: { id: 5 } },
+      ],
+      counts(1, 0),
+    );
+    await copyExtraEntriesFromPreviousMonth([1, 2], "2026-09");
+    expect(calls[0].p_rows).toEqual([
+      expect.objectContaining({ entry_date: "2026-09-10" }),
+    ]);
   });
 
   it("同時に走った他のコピーが先に登録していた（全件スキップ）場合は、登録 0 件・スキップ件数を返す", async () => {

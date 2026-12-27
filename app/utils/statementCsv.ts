@@ -146,12 +146,29 @@ const isAmountCell = (cell: string) =>
   parseStatementDate(cell) === null && parseStatementAmount(cell) !== null;
 
 // A dated row with an amount; a date alone also appears in preambles ("照会期間, 2026/11/01, ...").
-const findFirstDataRow = (rows: string[][]): number =>
-  rows.findIndex(
-    (row) =>
-      row.some((cell) => parseStatementDate(cell) !== null) &&
-      row.some(isAmountCell),
-  );
+const isDataRow = (row: string[]): boolean =>
+  row.some((cell) => parseStatementDate(cell) !== null) &&
+  row.some(isAmountCell);
+
+// The first row shaped like most data rows (cell count and date position). A preamble can also hold a
+// date and a number ("口座番号, 1234567, 照会日, 2026/12/01"); on a tie the later shape wins, because
+// preambles come first.
+const findFirstDataRow = (rows: string[][]): number => {
+  const shapes = new Map<string, { index: number; count: number }>();
+  rows.forEach((row, index) => {
+    if (!isDataRow(row)) return;
+    const date = row.findIndex((cell) => parseStatementDate(cell) !== null);
+    const key = `${row.length}:${date}`;
+    const shape = shapes.get(key);
+    if (shape) shape.count++;
+    else shapes.set(key, { index, count: 1 });
+  });
+  let best = { index: -1, count: 0 };
+  shapes.forEach((shape) => {
+    if (shape.count >= best.count) best = shape;
+  });
+  return best.index;
+};
 
 const isBlank = (value: string | undefined) => normalizeCell(value) === "";
 
@@ -353,7 +370,9 @@ export const extractStatementLines = (
 ): { lines: StatementLine[]; skipped: string[] } => {
   const lines: StatementLine[] = [];
   const skipped: string[] = [];
-  const start = findFirstDataRow(rows);
+  // Any dated row with an amount, not the usual shape only: an odd first line must be listed as
+  // unreadable, not dropped silently.
+  const start = rows.findIndex(isDataRow);
   if (start < 0) return { lines, skipped };
   rows.slice(start).forEach((row) => {
     const itemDate = parseStatementDate(row[mapping.dateColumn]);

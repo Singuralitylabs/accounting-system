@@ -38,7 +38,7 @@ const CopyPreviousExtraEntriesButton = ({
       : isError
         ? "前月の経理追加収支の確認に失敗しました。"
         : previousCount === 0
-          ? "前月の経理追加収支がありません。"
+          ? "前月にコピーできる経理追加収支がありません（明細から登録した分は対象外です）。"
           : null;
 
   const handleCopy = async () => {
@@ -50,7 +50,7 @@ const CopyPreviousExtraEntriesButton = ({
     const confirmed = await confirmAction(
       `${formatMonthLabel(previousMonth)}の経理追加収支 ${previousCount} 件を${formatMonthLabel(
         month,
-      )}へコピーしますか？${appendNote}`,
+      )}へコピーしますか？\n（カード・銀行の明細から登録した分は含みません）${appendNote}`,
     );
     if (!confirmed) return;
 
