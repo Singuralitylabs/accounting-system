@@ -227,6 +227,11 @@ describe("matchesSavedLayout", () => {
       ),
     ).toBe(false);
 
+    // A title row with the month is not a header.
+    expect(
+      detectHeader(parseCsv("ご利用明細,2026年11月分,会員\n2026/11/05,X,100")),
+    ).toBeNull();
+
     const bare = guessMapping(parseCsv("2026/11/05,X,100"), "card");
     expect(matchesSavedLayout(bare, parseCsv("2026/12/05,Y,200"))).toBe(true);
     expect(matchesSavedLayout(bare, parseCsv("2026/12/05,1,Y,200"))).toBe(

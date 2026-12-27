@@ -315,6 +315,7 @@ describe("findDuplicateWarnings", () => {
     expect(warn({ status: "pending", importId: 3 })).toEqual([]);
     expect(warn({ importId: 2 })).toEqual([]);
     expect(warn({ sourceId: 2 })).toEqual([]);
+    expect(warn({ sourceId: 2, payee: "Sample Cloud 9" })).toHaveLength(1);
     expect(warn({ amount: 1 })).toEqual([]);
   });
 

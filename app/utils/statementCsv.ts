@@ -169,7 +169,8 @@ const findJapaneseHeader = (rows: string[][]): string[] | null => {
   return hasTitle(DATE_TITLE) && hasTitle(MONEY_TITLE) ? candidate : null;
 };
 
-// Also accepts titles in other words, such as English: as many cells as the data row, all of them text.
+// Also accepts titles in other words, such as English: as many cells as the data row, all of them
+// text without digits (a title row can hold a month that changes every time).
 export const detectHeader = (rows: string[][]): string[] | null => {
   const titled = findJapaneseHeader(rows);
   if (titled) return titled;
@@ -177,10 +178,7 @@ export const detectHeader = (rows: string[][]): string[] | null => {
   if (first <= 0) return null;
   const candidate = rows[first - 1].map(normalizeCell);
   return candidate.length === rows[first].length &&
-    candidate.every(
-      (cell) =>
-        cell !== "" && parseStatementDate(cell) === null && !isAmountCell(cell),
-    )
+    candidate.every((cell) => cell !== "" && !/[0-9]/.test(cell))
     ? candidate
     : null;
 };

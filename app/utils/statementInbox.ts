@@ -350,11 +350,12 @@ export const findDuplicateWarnings = (
   const key = payeeKey(item.payee);
 
   // The DB skips lines already imported, but not when their text reads differently (the columns were
-  // mapped again, or the issuer changed the wording). Lines of one file are never duplicates.
+  // mapped again, or the issuer changed the wording) or came through another source (one card registered
+  // twice, a debit card and its bank account; there the payee has to match too). Lines of one file are never duplicates.
   const known = references.knownLines.find(
     (line) =>
       line.importId !== item.importId &&
-      line.sourceId === item.sourceId &&
+      (line.sourceId === item.sourceId || payeeKey(line.payee) === key) &&
       line.entryType === item.entryType &&
       line.itemDate === item.itemDate &&
       line.amount === item.amount &&
