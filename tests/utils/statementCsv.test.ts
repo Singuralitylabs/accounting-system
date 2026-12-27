@@ -215,6 +215,15 @@ describe("matchesSavedLayout", () => {
     expect(matchesSavedLayout(mapping, changed)).toBe(false);
   });
 
+  it("見出しに月が入っていて毎月変わる CSV でも、保存した列の対応を使える", () => {
+    const csv = (month: number) =>
+      parseCsv(
+        `利用日,利用店名,利用金額,${month}月支払金額\n2026/11/05,X,100,100`,
+      );
+    const mapping = guessMapping(csv(12), "card");
+    expect(matchesSavedLayout(mapping, csv(1))).toBe(true);
+  });
+
   it("前書きに日付と番号があっても、見出しと列の入れ替わりに気付く", () => {
     const csv = (titles: string) =>
       parseCsv(

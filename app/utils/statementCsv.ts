@@ -285,6 +285,10 @@ export const isMappingComplete = (mapping: StatementMapping): boolean =>
     mapping.withdrawalColumn !== null ||
     mapping.depositColumn !== null);
 
+// Digits are ignored: some issuers put the month in the titles ("12月支払金額").
+const headerKey = (header: string[] | null): string =>
+  JSON.stringify(header?.map((cell) => cell.replace(/[0-9]+/g, "#")) ?? null);
+
 // Whether the file still has the layout the mapping was made for.
 export const matchesSavedLayout = (
   mapping: StatementMapping,
@@ -293,7 +297,7 @@ export const matchesSavedLayout = (
   const { header, columnCount } = detectLayout(rows);
   return (
     columnCount === mapping.columnCount &&
-    JSON.stringify(header) === JSON.stringify(mapping.header)
+    headerKey(header) === headerKey(mapping.header)
   );
 };
 
