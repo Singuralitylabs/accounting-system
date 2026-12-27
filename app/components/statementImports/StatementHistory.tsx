@@ -16,7 +16,7 @@ const StatementHistory = ({ imports }: Props) => {
 
   const handleCancel = async (row: StatementImportRow) => {
     const confirmed = await confirmAction(
-      `「${row.file_name}」の取り込みを取り消しますか？\nこの回に追加した ${row.inserted_count} 件の明細が消えます。承認済みの明細があるときは取り消せません。`,
+      `「${row.file_name}」の取り込みを取り消しますか？\nこの回に追加した ${row.inserted_count} 件の明細が消えます。承認済みの明細があるときは取り消せません。\n期間が重なる別の CSV を後から取り込んでいる場合は、重なった明細も消えるため、その CSV をもう一度取り込んでください。`,
       { confirmLabel: "取り消す", confirmColor: "red" },
     );
     if (!confirmed) return;

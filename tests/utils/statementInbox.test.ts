@@ -40,6 +40,8 @@ const pastEntry = {
 };
 
 const decision = (overrides: Partial<PastDecision> = {}): PastDecision => ({
+  sourceId: 1,
+  itemDate: "2026-11-05",
   entryType: "expense",
   payee: "SAMPLE CLOUD",
   taxRate: 0,
@@ -129,18 +131,39 @@ describe("buildSuggestions", () => {
     ["令和8年12月度", "2026-12-05", "2027-02-05", "令和9年2月度"],
     ["1月分", "2027-01-05", "2026-12-05", "12月分"],
     ["12月31日締め", "2026-12-05", "2027-01-05", "12月31日締め"],
+    ["11月分12月分", "2026-12-05", "2027-01-05", "12月分1月分"],
     ["1〜3月分", "2026-03-05", "2026-04-05", "1〜3月分"],
+    ["10・11月分", "2026-11-05", "2026-12-05", "10・11月分"],
+    ["2026年10月・11月分", "2026-11-05", "2026-12-05", "2026年10月・11月分"],
   ])(
     "内容の月を進んだ月数だけ動かす: %s（%s → %s）",
     (description, from, to, expected) => {
       const result = suggest(item({ itemDate: to }), {
         decisions: [
-          decision({ entry: { ...pastEntry, description, entry_date: from } }),
+          decision({ itemDate: from, entry: { ...pastEntry, description } }),
         ],
       });
       expect(result.draft.description).toBe(expected);
     },
   );
+
+  it("計上日を翌月に変えて登録した明細でも、内容の月は明細の日付を基準に進める", () => {
+    const result = suggest(item({ itemDate: "2026-12-28" }), {
+      decisions: [
+        decision({
+          itemDate: "2026-11-28",
+          entry: { ...pastEntry, entry_date: "2026-12-01" },
+        }),
+      ],
+    });
+    expect(result.draft.description).toBe("クラウド利用料 12月分");
+  });
+
+  it("別のカード・口座で払っていた支払先は、今回の取り込み元の決済方法にする", () => {
+    const result = suggest(item({ sourceId: 2 }), { decisions: [decision()] });
+    expect(result.draft.category).toBe("通信費");
+    expect(result.draft.paymentMethod).toBe("クレジットカード");
+  });
 
   it("複数あるときは一番新しい判断を使う", () => {
     const result = suggest(item(), {

@@ -2,7 +2,7 @@
 -- extra_entries, exclusion and import undo.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(33);
+SELECT plan(34);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -115,6 +115,9 @@ SELECT lives_ok($$SELECT public.register_statement_items(pg_temp.payload('書籍
   '確定済みの月の明細も、日付を未確定の月に変えれば登録できる');
 
 -- ===== undo import =====
+SELECT throws_ok(
+  $$UPDATE public.statement_items SET extra_entry_id = NULL WHERE payee = 'AWS'$$,
+  'P0001', 'STATEMENT_ITEM_REGISTERED', '経理追加収支を残したまま明細との結び付きだけを外せない');
 SELECT throws_ok(
   $$DELETE FROM public.statement_imports WHERE file_name = 'nov.csv'$$,
   'P0001', 'STATEMENT_ITEM_REGISTERED', '登録済みの明細がある取り込みは取り消せない');

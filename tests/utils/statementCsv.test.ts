@@ -127,7 +127,7 @@ describe("guessMapping と extractStatementLines", () => {
           amount: 55000,
         },
       ],
-      skipped: [{ rowNumber: 6, text: "合計, 11000, 55000, , " }],
+      skipped: ["合計, 11000, 55000, , "],
     });
   });
 

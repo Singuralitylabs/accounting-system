@@ -198,6 +198,8 @@ const fetchReferences = async (
     data: {
       decisions: (decisions.data ?? []).map((row) => ({
         entryType: row.entry_type as StatementEntryType,
+        sourceId: row.source_id,
+        itemDate: row.item_date,
         payee: row.payee,
         taxRate: row.tax_rate,
         decidedAt: row.updated_at,

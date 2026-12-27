@@ -405,11 +405,13 @@ const StatementImportModal = ({
                 <Text size="xs">
                   合計行などであれば問題ありません。明細の行が含まれているときは、列の対応を確認してください。
                 </Text>
-                {skipped.slice(0, PREVIEW_ROWS).map((row) => (
-                  <Text key={row.rowNumber} size="xs" c="dimmed" truncate>
-                    {row.rowNumber} 行目: {row.text}
-                  </Text>
-                ))}
+                <div className="mt-1 max-h-40 overflow-y-auto">
+                  {skipped.map((text, index) => (
+                    <Text key={index} size="xs" c="dimmed">
+                      {text}
+                    </Text>
+                  ))}
+                </div>
               </Alert>
             )}
           </>

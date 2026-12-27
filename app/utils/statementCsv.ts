@@ -30,8 +30,6 @@ export type StatementLine = {
   amount: number; // tax included, non-zero integer
 };
 
-export type SkippedCsvRow = { rowNumber: number; text: string };
-
 export const MAX_STATEMENT_LINES = 3000;
 export const MAX_PAYEE_LENGTH = 200;
 
@@ -315,12 +313,12 @@ export const extractStatementLines = (
   rows: string[][],
   mapping: StatementMapping,
   kind: StatementKind,
-): { lines: StatementLine[]; skipped: SkippedCsvRow[] } => {
+): { lines: StatementLine[]; skipped: string[] } => {
   const lines: StatementLine[] = [];
-  const skipped: SkippedCsvRow[] = [];
+  const skipped: string[] = [];
   const start = findFirstDataRow(rows);
   if (start < 0) return { lines, skipped };
-  rows.slice(start).forEach((row, offset) => {
+  rows.slice(start).forEach((row) => {
     const itemDate = parseStatementDate(row[mapping.dateColumn]);
     const amount = resolveAmount(row, mapping, kind);
     const payee = mapping.payeeColumns
@@ -329,10 +327,7 @@ export const extractStatementLines = (
       .join(" ")
       .slice(0, MAX_PAYEE_LENGTH);
     if (!itemDate || !amount || payee === "") {
-      skipped.push({
-        rowNumber: start + offset + 1,
-        text: row.map(normalizeCell).join(", "),
-      });
+      skipped.push(row.map(normalizeCell).join(", "));
       return;
     }
     lines.push({ itemDate, payee, ...amount });

@@ -76,6 +76,8 @@ type PastEntry = {
 
 // A past decision on a statement line. entry = null means it was excluded.
 export type PastDecision = {
+  sourceId: number;
+  itemDate: string;
   entryType: StatementEntryType;
   payee: string;
   taxRate: number | null;
@@ -133,10 +135,13 @@ export type Suggestion = {
   previouslyExcluded: boolean;
 };
 
-// Optional year, then "N月分" / "N月度". Not after a digit, a range mark or a slash ("1〜3月分", "2026/3月分"):
-// those are not a plain month label.
-const MONTH_LABEL =
-  /(^|[^0-9〜～~\-－/])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)/g;
+// Optional year, then "N月分" / "N月度". Not when it is the end of a date, a range or a list
+// ("2026/3月分", "1〜3月分", "10・11月分"): moving only the last month would garble those.
+// RegExp constructor: tsc rejects a lookbehind in a literal at this project's target.
+const MONTH_LABEL = new RegExp(
+  "(?<![0-9年月〜～~\\-－/／・･、,，.])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)",
+  "g",
+);
 
 // Moves month labels by the months between the two dates, so "11月分" booked in December stays one
 // month behind. Other month texts (such as a due date) are left alone.
@@ -153,7 +158,6 @@ const shiftMonthInDescription = (
     MONTH_LABEL,
     (
       _,
-      prefix: string,
       year: string | undefined,
       space: string | undefined,
       month: string,
@@ -163,7 +167,7 @@ const shiftMonthInDescription = (
       const newYear = year
         ? `${Number(year) + Math.floor(shifted / 12)}年${space ?? ""}`
         : "";
-      return `${prefix}${newYear}${(((shifted % 12) + 12) % 12) + 1}月${suffix}`;
+      return `${newYear}${(((shifted % 12) + 12) % 12) + 1}月${suffix}`;
     },
   );
 };
@@ -226,7 +230,8 @@ export const buildSuggestions = (
         description: past
           ? shiftMonthInDescription(
               past.description,
-              past.entry_date,
+              // The entry may have been booked in another month than its statement line.
+              decision?.itemDate ?? past.entry_date,
               item.itemDate,
             )
           : item.payee,
@@ -236,7 +241,10 @@ export const buildSuggestions = (
         taxRate,
         netAmount: taxExcludedAmount(item.amount, taxRate),
         paymentMethod: isExpense
-          ? (past?.payment_method ?? item.sourcePaymentMethod)
+          ? // The same payee can also be paid from another card or account.
+            ((decision?.sourceId === item.sourceId
+              ? past?.payment_method
+              : null) ?? item.sourcePaymentMethod)
           : null,
       };
       return [

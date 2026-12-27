@@ -203,7 +203,7 @@ Stripe 決済をチームに振り分け、損益計算書に計上するため�
 - `statement_items` の状態は列を持たず導出する: `extra_entry_id` あり = 登録済み、`excluded_at` あり = 対象外、どちらもなし = 未処理。`extra_entry_id` は `ON DELETE SET NULL` のため、経理追加収支を削除すると未処理に戻る。
 - `amount` は明細に書かれた税込額（返金はマイナス）。登録時の税率を `tax_rate` に残し、次回の提案に使う。
 - 重複の除外は UNIQUE（取り込み元・日付・内容・収支・金額・`occurrence`）で行う。`occurrence` は 1 ファイル内の同じ内容の行に振る連番で、本当に 2 回あった支払いを 1 件にまとめないためのもの。
-- `statement_imports` を削除するとその回の明細も消える（CASCADE）。登録済みの明細があれば BEFORE DELETE トリガーが `STATEMENT_ITEM_REGISTERED` で拒否する。
+- `statement_imports` を削除するとその回の明細も消える（CASCADE）。登録済みの明細があれば BEFORE DELETE トリガーが `STATEMENT_ITEM_REGISTERED` で拒否する。経理追加収支が残っている間は、結び付きだけを外す UPDATE も同じエラーで拒否する（外せると二重に登録できてしまうため）。
 
 ## 4. 列挙型
 

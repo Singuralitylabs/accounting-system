@@ -94,6 +94,28 @@ CREATE TRIGGER guard_registered_statement_item
     BEFORE DELETE ON statement_items
     FOR EACH ROW EXECUTE FUNCTION public.guard_registered_statement_item();
 
+-- A line keeps its entry for as long as that entry exists. Unlinking it would let the line be registered
+-- again and its import be undone. The foreign key's SET NULL passes: the entry is already gone by then.
+CREATE OR REPLACE FUNCTION public.guard_statement_item_link()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF OLD.extra_entry_id IS DISTINCT FROM NEW.extra_entry_id
+     AND EXISTS (SELECT 1 FROM public.extra_entries e WHERE e.id = OLD.extra_entry_id) THEN
+    RAISE EXCEPTION 'STATEMENT_ITEM_REGISTERED';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.guard_statement_item_link() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER guard_statement_item_link
+    BEFORE UPDATE OF extra_entry_id ON statement_items
+    FOR EACH ROW EXECUTE FUNCTION public.guard_statement_item_link();
+
 -- ===== RLS: accounting / admin only (statements show payees; teamleaders see the P&L result) =====
 ALTER TABLE statement_sources ENABLE ROW LEVEL SECURITY;
 ALTER TABLE statement_imports ENABLE ROW LEVEL SECURITY;
