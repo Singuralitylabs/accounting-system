@@ -47,6 +47,7 @@ const row = (
     category?: string;
     basis?: "past" | "none";
     warnings?: string[];
+    needsMonthCheck?: boolean;
   } = {},
 ): InboxRow => ({
   item: {
@@ -75,6 +76,7 @@ const row = (
     },
     basis: overrides.basis ?? "past",
     previouslyExcluded: false,
+    needsMonthCheck: overrides.needsMonthCheck ?? false,
   },
   warnings: overrides.warnings ?? [],
 });
@@ -108,10 +110,12 @@ describe("StatementInbox", () => {
       row(2, "重複あり", { warnings: ["定期費用と重複"] }),
       row(3, "初めて", { basis: "none", category: "" }),
       row(4, "確定済みの月", { itemDate: "2026-10-05" }),
+      row(5, "月が不明", { needsMonthCheck: true }),
     ]);
     expect(checkbox("前回と同じ")).toBeChecked();
     expect(checkbox("重複あり")).not.toBeChecked();
     expect(checkbox("重複あり")).toBeEnabled();
+    expect(checkbox("月が不明")).not.toBeChecked();
     expect(checkbox("初めて")).toBeDisabled();
     expect(checkbox("確定済みの月")).toBeDisabled();
 

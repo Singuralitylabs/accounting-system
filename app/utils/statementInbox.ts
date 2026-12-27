@@ -133,51 +133,66 @@ export type Suggestion = {
   basis: "past" | "manual" | "none";
   // The same payee was excluded last time.
   previouslyExcluded: boolean;
+  // The description names a month that could not be moved to this line's month.
+  needsMonthCheck: boolean;
 };
 
 // Optional year, then "N月分" / "N月度". Not when it is the end of a date, a range or a list
-// ("2026/3月分", "1〜3月分", "10・11月分"): moving only the last month would garble those.
+// ("2026/3月分", "1〜3月分", "10・11月分").
 // RegExp constructor: tsc rejects a lookbehind in a literal at this project's target.
 const MONTH_LABEL = new RegExp(
-  "(?<![0-9年月〜～~\\-－/／・･、,，.])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)",
-  "g",
+  "(?<![0-9年〜～~\\-－/／・･、,，.])(?:([0-9]{1,4})年([ 　]*))?(0?[1-9]|1[0-2])月(分|度)",
 );
 
-// Moves month labels by the months between the two dates, so "11月分" booked in December stays one
-// month behind. Other month texts (such as a due date) are left alone.
+// Moves a month label by the months between the two dates, so "11月分" of a December line stays one
+// month behind. Only a single plain label is certain enough to rewrite; with any other month text the
+// description is kept and needsCheck asks the user to look at it.
 const shiftMonthInDescription = (
   description: string,
   from: string | null,
   to: string,
-): string => {
-  if (!from) return description;
+): { description: string; needsCheck: boolean } => {
   const monthIndex = (date: string) =>
     Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
-  const shift = monthIndex(to) - monthIndex(from);
-  return description.replace(
-    MONTH_LABEL,
-    (
-      _,
-      year: string | undefined,
-      space: string | undefined,
-      month: string,
-      suffix: string,
-    ) => {
-      const shifted = Number(month) - 1 + shift;
-      const newYear = year
-        ? `${Number(year) + Math.floor(shifted / 12)}年${space ?? ""}`
-        : "";
-      return `${newYear}${(((shifted % 12) + 12) % 12) + 1}月${suffix}`;
-    },
+  const shift = from ? monthIndex(to) - monthIndex(from) : null;
+  const text = description.replace(/[０-９]/g, (digit) =>
+    digit.normalize("NFKC"),
   );
+  const months = text.match(/[0-9]月/g) ?? [];
+  if (months.length === 0 || shift === 0) {
+    return { description, needsCheck: false };
+  }
+  const label = MONTH_LABEL.exec(text);
+  if (shift === null || months.length > 1 || !label) {
+    return { description, needsCheck: true };
+  }
+  const [matched, year, space, month, suffix] = label;
+  const shifted = Number(month) - 1 + shift;
+  const newYear = year
+    ? `${Number(year) + Math.floor(shifted / 12)}年${space}`
+    : "";
+  const newMonth = (((shifted % 12) + 12) % 12) + 1;
+  return {
+    description:
+      text.slice(0, label.index) +
+      `${newYear}${newMonth}月${suffix}` +
+      text.slice(label.index + matched.length),
+    needsCheck: false,
+  };
 };
 
 const MIN_PARTIAL_MATCH = 4;
 
-const indexDecisions = (decisions: PastDecision[]) => {
+const decisionKey = (row: { entryType: string; payee: string }): string =>
+  `${row.entryType}:${payeeKey(row.payee)}`;
+
+const latestDecisions = (
+  decisions: PastDecision[],
+  keyOf: (decision: PastDecision) => string,
+) => {
   const latest = new Map<string, PastDecision>();
   for (const decision of decisions) {
-    const key = `${decision.entryType}:${payeeKey(decision.payee)}`;
+    const key = keyOf(decision);
     const current = latest.get(key);
     if (!current || current.decidedAt < decision.decidedAt) {
       latest.set(key, decision);
@@ -211,10 +226,16 @@ export const buildSuggestions = (
   items: InboxItem[],
   references: Pick<InboxReferences, "decisions" | "manualEntries">,
 ): Map<number, Suggestion> => {
-  const latest = indexDecisions(references.decisions);
+  const latest = latestDecisions(references.decisions, decisionKey);
+  // The same payee can also be paid from another card or account, so the payment method follows the
+  // source.
+  const latestInSource = latestDecisions(
+    references.decisions.filter((decision) => decision.entry !== null),
+    (decision) => `${decision.sourceId}:${decisionKey(decision)}`,
+  );
   return new Map(
     items.map((item) => {
-      const decision = latest.get(`${item.entryType}:${payeeKey(item.payee)}`);
+      const decision = latest.get(decisionKey(item));
       const manual = decision
         ? undefined
         : findManualEntry(item, references.manualEntries);
@@ -224,27 +245,26 @@ export const buildSuggestions = (
           ? decision.taxRate
           : DEFAULT_TAX_RATE;
       const isExpense = item.entryType === "expense";
+      const { description, needsCheck } = past
+        ? shiftMonthInDescription(
+            past.description,
+            // The entry may have been booked in another month than its statement line.
+            decision?.itemDate ?? past.entry_date,
+            item.itemDate,
+          )
+        : { description: item.payee, needsCheck: false };
       const draft: InboxDraft = {
         category: past?.category ?? "",
         entryDate: item.itemDate,
-        description: past
-          ? shiftMonthInDescription(
-              past.description,
-              // The entry may have been booked in another month than its statement line.
-              decision?.itemDate ?? past.entry_date,
-              item.itemDate,
-            )
-          : item.payee,
+        description,
         billingTarget: isExpense ? null : (past?.billing_target ?? item.payee),
         managerId: past?.manager_id ?? null,
         team: past ? past.team : undefined,
         taxRate,
         netAmount: taxExcludedAmount(item.amount, taxRate),
         paymentMethod: isExpense
-          ? // The same payee can also be paid from another card or account.
-            ((decision?.sourceId === item.sourceId
-              ? past?.payment_method
-              : null) ?? item.sourcePaymentMethod)
+          ? (latestInSource.get(`${item.sourceId}:${decisionKey(item)}`)?.entry
+              ?.payment_method ?? item.sourcePaymentMethod)
           : null,
       };
       return [
@@ -253,6 +273,7 @@ export const buildSuggestions = (
           draft,
           basis: decision?.entry ? "past" : manual ? "manual" : "none",
           previouslyExcluded: !!decision && decision.entry === null,
+          needsMonthCheck: needsCheck,
         },
       ];
     }),

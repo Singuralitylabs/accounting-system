@@ -120,32 +120,48 @@ describe("buildSuggestions", () => {
     });
   });
 
+  const shiftMonth = (description: string, from: string, to: string) => {
+    const result = suggest(item({ itemDate: to }), {
+      decisions: [
+        decision({ itemDate: from, entry: { ...pastEntry, description } }),
+      ],
+    });
+    return [result.draft.description, result.needsMonthCheck];
+  };
+
   it.each([
-    [
-      "2026年12月分 クラウド",
-      "2026-12-05",
-      "2027-01-05",
-      "2027年1月分 クラウド",
-    ],
-    ["11月分 クラウド", "2026-12-05", "2027-01-05", "12月分 クラウド"],
+    ["2026年12月分 AWS", "2026-12-05", "2027-01-05", "2027年1月分 AWS"],
+    ["11月分 AWS", "2026-12-05", "2027-01-05", "12月分 AWS"],
+    ["サーバー代 １１月分", "2026-11-05", "2026-12-05", "サーバー代 12月分"],
     ["令和8年12月度", "2026-12-05", "2027-02-05", "令和9年2月度"],
     ["1月分", "2027-01-05", "2026-12-05", "12月分"],
-    ["12月31日締め", "2026-12-05", "2027-01-05", "12月31日締め"],
-    ["11月分12月分", "2026-12-05", "2027-01-05", "12月分1月分"],
-    ["1〜3月分", "2026-03-05", "2026-04-05", "1〜3月分"],
-    ["10・11月分", "2026-11-05", "2026-12-05", "10・11月分"],
-    ["2026年10月・11月分", "2026-11-05", "2026-12-05", "2026年10月・11月分"],
+    ["３か月プラン", "2026-12-05", "2027-01-05", "３か月プラン"],
   ])(
     "内容の月を進んだ月数だけ動かす: %s（%s → %s）",
     (description, from, to, expected) => {
-      const result = suggest(item({ itemDate: to }), {
-        decisions: [
-          decision({ itemDate: from, entry: { ...pastEntry, description } }),
-        ],
-      });
-      expect(result.draft.description).toBe(expected);
+      expect(shiftMonth(description, from, to)).toEqual([expected, false]);
     },
   );
+
+  it.each([
+    "12月31日締め",
+    "1〜3月分",
+    "10・11月分",
+    "10月分・11月分",
+    "10月分〜11月分",
+    "2026/11月分",
+    "11月分（12月末払い）",
+  ])("月が確実に分からない内容は変えず、確認を求める: %s", (description) => {
+    expect(shiftMonth(description, "2026-11-05", "2026-12-05")).toEqual([
+      description,
+      true,
+    ]);
+    // Same month: nothing to move.
+    expect(shiftMonth(description, "2026-11-05", "2026-11-20")).toEqual([
+      description,
+      false,
+    ]);
+  });
 
   it("計上日を翌月に変えて登録した明細でも、内容の月は明細の日付を基準に進める", () => {
     const result = suggest(item({ itemDate: "2026-12-28" }), {
@@ -163,6 +179,18 @@ describe("buildSuggestions", () => {
     const result = suggest(item({ sourceId: 2 }), { decisions: [decision()] });
     expect(result.draft.category).toBe("通信費");
     expect(result.draft.paymentMethod).toBe("クレジットカード");
+    // A newer payment from another source does not hide this source's own registration.
+    const mixed = suggest(item(), {
+      decisions: [
+        decision(),
+        decision({
+          sourceId: 2,
+          decidedAt: "2026-12-01T00:00:00Z",
+          entry: { ...pastEntry, payment_method: "銀行振込" },
+        }),
+      ],
+    });
+    expect(mixed.draft.paymentMethod).toBe("口座引き落とし");
   });
 
   it("複数あるときは一番新しい判断を使う", () => {
