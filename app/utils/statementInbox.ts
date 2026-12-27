@@ -168,13 +168,11 @@ const shiftMonthInDescription = (
   const text = description.replace(/[０-９]/g, (digit) =>
     digit.normalize("NFKC"),
   );
-  if (shift === 0 || !DATE_TEXT.test(text)) {
-    return { description, needsCheck: false };
-  }
+  if (!DATE_TEXT.test(text)) return { description, needsCheck: false };
   const label = MONTH_LABEL.exec(text);
   const before = text.slice(0, label?.index);
   const after = label ? text.slice(label.index + label[0].length) : "";
-  if (shift === null || !label || DATE_TEXT.test(`${before} ${after}`)) {
+  if (!shift || !label || DATE_TEXT.test(`${before} ${after}`)) {
     return { description, needsCheck: true };
   }
   const [, year, space, month, suffix] = label;
@@ -185,7 +183,9 @@ const shiftMonthInDescription = (
   const newMonth = (((shifted % 12) + 12) % 12) + 1;
   return {
     description: `${before}${newYear}${newMonth}月${suffix}${after}`,
-    needsCheck: false,
+    // Other intervals can come from a withdrawal moved past the month end by a holiday, where the
+    // label should have moved less.
+    needsCheck: shift !== 1 && shift !== 12,
   };
 };
 

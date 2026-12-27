@@ -134,12 +134,16 @@ export const parseStatementAmount = (
     // Some issuers put the sign last.
     .replace(/^(\d.*)-$/, "-$1");
   const match =
-    /^([-△▲]?)(\d+)(?:\.0+)?$/.exec(text) ??
+    /^([-+△▲]?)(\d+)(?:\.0+)?$/.exec(text) ??
     /^(\()(\d+)(?:\.0+)?\)$/.exec(text);
   if (!match) return null;
   const amount = Number(match[2]);
   if (!Number.isSafeInteger(amount)) return null;
-  return match[1] === "" ? amount : amount === 0 ? 0 : -amount;
+  return match[1] === "" || match[1] === "+"
+    ? amount
+    : amount === 0
+      ? 0
+      : -amount;
 };
 
 const isAmountCell = (cell: string) =>
@@ -285,10 +289,12 @@ export const isMappingComplete = (mapping: StatementMapping): boolean =>
     mapping.withdrawalColumn !== null ||
     mapping.depositColumn !== null);
 
-// The month number is ignored: some issuers put the month in the titles ("12月支払金額").
+// The month is ignored: some issuers put it in the titles ("12月支払金額").
 const headerKey = (header: string[] | null): string =>
   JSON.stringify(
-    header?.map((cell) => cell.replace(/[0-9]{1,2}(?=月)/g, "#")) ?? null,
+    header?.map((cell) =>
+      cell.replace(/([0-9]{4}年)?[0-9]{1,2}(?=月)/g, "#"),
+    ) ?? null,
   );
 
 // Whether the file still has the layout the mapping was made for.

@@ -66,6 +66,7 @@ describe("parseStatementAmount", () => {
     ["¥1,980", 1980],
     ["1980円", 1980],
     ["-500", -500],
+    ["+5,000", 5000],
     ["△500", -500],
     ["(500)", -500],
     ["\u2212500", -500],
@@ -216,12 +217,12 @@ describe("matchesSavedLayout", () => {
   });
 
   it("見出しに月が入っていて毎月変わる CSV でも、保存した列の対応を使える", () => {
-    const csv = (month: number) =>
+    const csv = (month: string) =>
       parseCsv(
-        `利用日,利用店名,利用金額,${month}月支払金額\n2026/11/05,X,100,100`,
+        `利用日,利用店名,利用金額,${month}支払金額\n2026/11/05,X,100,100`,
       );
-    const mapping = guessMapping(csv(12), "card");
-    expect(matchesSavedLayout(mapping, csv(1))).toBe(true);
+    const mapping = guessMapping(csv("2026年12月"), "card");
+    expect(matchesSavedLayout(mapping, csv("2027年1月"))).toBe(true);
 
     const numbered = (titles: string) =>
       parseCsv(`利用日,利用店名,${titles}\n2026/11/05,X,100,200`);
