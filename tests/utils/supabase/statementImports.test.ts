@@ -77,6 +77,7 @@ const source = {
     withdrawalColumn: null,
     depositColumn: null,
     header: null,
+    columnCount: 3,
   },
 };
 const line = {

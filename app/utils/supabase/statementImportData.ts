@@ -123,7 +123,7 @@ const fetchReferences = async (
       supabase
         .from("statement_items")
         .select(
-          "id, import_id, source_id, entry_type, item_date, payee, amount, tax_rate, updated_at, extra_entries(category, description, billing_target, manager_id, team, payment_method, entry_date)",
+          "id, import_id, source_id, entry_type, item_date, payee, amount, tax_rate, updated_at, extra_entries(category, description, billing_target, manager_id, team, payment_method, entry_date, billing_amount, expense_amount)",
         )
         .gte("item_date", referenceStart)
         .or("extra_entry_id.not.is.null,excluded_at.not.is.null")
@@ -201,6 +201,7 @@ const fetchReferences = async (
         sourceId: row.source_id,
         itemDate: row.item_date,
         payee: row.payee,
+        amount: row.amount,
         taxRate: row.tax_rate,
         decidedAt: row.updated_at,
         entry: row.extra_entries,

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { notifyError, notifySuccess } from "../utils/notify";
 import type { StatementWriteResult } from "../utils/supabase/statementImports";
 
@@ -9,14 +9,16 @@ import type { StatementWriteResult } from "../utils/supabase/statementImports";
 export const useStatementWrite = () => {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [isPending, setIsPending] = useState(false);
+  const [isWriting, setIsWriting] = useState(false);
+  // Stays pending until the new list is shown; otherwise the lines just handled could be sent again.
+  const [isRefreshing, startRefresh] = useTransition();
 
   const run = async (
     write: () => Promise<StatementWriteResult>,
     // A function when the text depends on the result.
     successMessage: string | (() => string),
   ): Promise<boolean> => {
-    setIsPending(true);
+    setIsWriting(true);
     try {
       const { error } = await write();
       if (error) {
@@ -36,10 +38,10 @@ export const useStatementWrite = () => {
       // Registered lines are extra entries and change the P&L (both cached by TanStack Query).
       queryClient.invalidateQueries({ queryKey: ["extraEntries"] });
       queryClient.invalidateQueries({ queryKey: ["profitLoss"] });
-      router.refresh();
-      setIsPending(false);
+      startRefresh(() => router.refresh());
+      setIsWriting(false);
     }
   };
 
-  return { run, isPending };
+  return { run, isPending: isWriting || isRefreshing };
 };

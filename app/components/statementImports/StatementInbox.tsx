@@ -119,7 +119,7 @@ const StatementInbox = ({
       row.suggestion.basis === "past" &&
       row.warnings.length === 0 &&
       !row.suggestion.previouslyExcluded &&
-      !row.suggestion.needsMonthCheck;
+      row.suggestion.checks.length === 0;
     return {
       ...row,
       draft,
@@ -296,11 +296,11 @@ const StatementInbox = ({
                                   ? "経理追加収支に似た内容の登録あり"
                                   : "初めての支払先"}
                           </Text>
-                          {suggestion.needsMonthCheck && (
-                            <Text size="xs" c="orange">
-                              内容の月を確認してください
+                          {suggestion.checks.map((check) => (
+                            <Text key={check} size="xs" c="orange">
+                              {check}
                             </Text>
-                          )}
+                          ))}
                           {problem && (
                             <Text size="xs" c="orange">
                               {problem}

@@ -80,9 +80,15 @@ export type PastDecision = {
   itemDate: string;
   entryType: StatementEntryType;
   payee: string;
+  amount: number;
   taxRate: number | null;
   decidedAt: string;
-  entry: PastEntry | null;
+  entry:
+    | (PastEntry & {
+        billing_amount: number | null;
+        expense_amount: number | null;
+      })
+    | null;
 };
 
 export type ManualEntry = PastEntry & {
@@ -133,8 +139,8 @@ export type Suggestion = {
   basis: "past" | "manual" | "none";
   // The same payee was excluded last time.
   previouslyExcluded: boolean;
-  // The description names a month that could not be moved to this line's month.
-  needsMonthCheck: boolean;
+  // What the user has to check because the suggestion may be wrong there.
+  checks: string[];
 };
 
 // Optional year, then "N月分" / "N月度". Not when it is the end of a date, a range or a list
@@ -224,6 +230,22 @@ const findManualEntry = (
     .sort((a, b) => (b.entry_date ?? "").localeCompare(a.entry_date ?? ""))[0];
 };
 
+// The amount the user registered was not the plain calculation (mixed rates, only a part booked), so it
+// cannot be derived for the next line.
+const isAmountAdjusted = ({
+  entryType,
+  amount,
+  taxRate,
+  entry,
+}: PastDecision): boolean => {
+  if (!entry) return false;
+  const booked =
+    entryType === "expense" ? entry.expense_amount : entry.billing_amount;
+  return (
+    !isTaxRate(taxRate) || Number(booked) !== taxExcludedAmount(amount, taxRate)
+  );
+};
+
 export const buildSuggestions = (
   items: InboxItem[],
   references: Pick<InboxReferences, "decisions" | "manualEntries">,
@@ -275,7 +297,12 @@ export const buildSuggestions = (
           draft,
           basis: decision?.entry ? "past" : manual ? "manual" : "none",
           previouslyExcluded: !!decision && decision.entry === null,
-          needsMonthCheck: needsCheck,
+          checks: [
+            ...(needsCheck ? ["内容の月を確認してください"] : []),
+            ...(decision && isAmountAdjusted(decision)
+              ? ["前回は税別の金額を直しています。金額を確認してください"]
+              : []),
+          ],
         },
       ];
     }),

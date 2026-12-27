@@ -37,6 +37,8 @@ const pastEntry = {
   team: "事務局",
   payment_method: "口座引き落とし",
   entry_date: "2026-11-05",
+  billing_amount: null,
+  expense_amount: 13200,
 };
 
 const decision = (overrides: Partial<PastDecision> = {}): PastDecision => ({
@@ -44,6 +46,7 @@ const decision = (overrides: Partial<PastDecision> = {}): PastDecision => ({
   itemDate: "2026-11-05",
   entryType: "expense",
   payee: "SAMPLE CLOUD",
+  amount: 13200,
   taxRate: 0,
   decidedAt: "2026-11-30T00:00:00Z",
   entry: pastEntry,
@@ -126,7 +129,7 @@ describe("buildSuggestions", () => {
         decision({ itemDate: from, entry: { ...pastEntry, description } }),
       ],
     });
-    return [result.draft.description, result.needsMonthCheck];
+    return [result.draft.description, result.checks.length > 0];
   };
 
   it.each([
@@ -169,6 +172,19 @@ describe("buildSuggestions", () => {
     expect(shiftMonth(description, "2026-11-05", "2026-11-20")).toEqual([
       description,
       false,
+    ]);
+  });
+
+  it("前回の税別の金額が税率どおりの計算と違えば、金額の確認を求める", () => {
+    const checks = (expense_amount: number, taxRate: number) =>
+      suggest(item(), {
+        decisions: [
+          decision({ taxRate, entry: { ...pastEntry, expense_amount } }),
+        ],
+      }).checks;
+    expect(checks(12000, 10)).toEqual([]);
+    expect(checks(12100, 10)).toEqual([
+      "前回は税別の金額を直しています。金額を確認してください",
     ]);
   });
 

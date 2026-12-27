@@ -22,10 +22,11 @@ import {
   STATEMENT_KIND_LABELS,
   decodeCsv,
   detectHeader,
+  detectLayout,
   extractStatementLines,
   guessMapping,
   isMappingComplete,
-  matchesSavedHeader,
+  matchesSavedLayout,
   parseCsv,
   type StatementKind,
   type StatementLine,
@@ -103,7 +104,7 @@ const StatementImportModal = ({
 
   const savedMapping = source?.mapping ?? null;
   const isLayoutChanged =
-    !!file && !!savedMapping && !matchesSavedHeader(savedMapping, file.rows);
+    !!file && !!savedMapping && !matchesSavedLayout(savedMapping, file.rows);
   const mapping = useMemo(() => {
     if (!file) return null;
     if (editedMapping) return editedMapping;
@@ -163,7 +164,7 @@ const StatementImportModal = ({
     setEditedMapping({
       ...mapping,
       ...updates,
-      header: detectHeader(file.rows),
+      ...detectLayout(file.rows),
     });
   };
 

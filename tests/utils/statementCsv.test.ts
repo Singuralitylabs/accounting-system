@@ -5,7 +5,7 @@ import {
   extractStatementLines,
   guessMapping,
   isStatementLine,
-  matchesSavedHeader,
+  matchesSavedLayout,
   parseCsv,
   parseStatementAmount,
   parseStatementDate,
@@ -196,6 +196,7 @@ describe("guessMapping と extractStatementLines", () => {
       withdrawalColumn: 1,
       depositColumn: 2,
       header: null,
+      columnCount: 4,
     };
     const { lines, skipped } = extractStatementLines(rows, mapping, "bank");
     expect(lines).toEqual([]);
@@ -203,15 +204,34 @@ describe("guessMapping と extractStatementLines", () => {
   });
 });
 
-describe("matchesSavedHeader", () => {
+describe("matchesSavedLayout", () => {
   it("見出しが同じなら保存した列の対応を使え、変わったら使えない", () => {
     const mapping = guessMapping(bankCsv, "bank");
     expect(detectHeader(bankCsv)?.[0]).toBe("取引日");
-    expect(matchesSavedHeader(mapping, bankCsv)).toBe(true);
+    expect(matchesSavedLayout(mapping, bankCsv)).toBe(true);
     const changed = bankCsv.map((row) =>
       row[0] === "取引日" ? ["取引日", "摘要", ...row.slice(1)] : row,
     );
-    expect(matchesSavedHeader(mapping, changed)).toBe(false);
+    expect(matchesSavedLayout(mapping, changed)).toBe(false);
+  });
+
+  it("日本語でない見出し・見出しのない CSV でも、列の変化に気付く", () => {
+    const english = parseCsv("Date,Description,Amount\n2026/11/05,X,100");
+    const mapping = guessMapping(english, "card");
+    expect(mapping).toMatchObject({ payeeColumns: [1], amountColumn: 2 });
+    expect(matchesSavedLayout(mapping, english)).toBe(true);
+    expect(
+      matchesSavedLayout(
+        mapping,
+        parseCsv("Date,Memo,Amount\n2026/11/05,X,100"),
+      ),
+    ).toBe(false);
+
+    const bare = guessMapping(parseCsv("2026/11/05,X,100"), "card");
+    expect(matchesSavedLayout(bare, parseCsv("2026/12/05,Y,200"))).toBe(true);
+    expect(matchesSavedLayout(bare, parseCsv("2026/12/05,1,Y,200"))).toBe(
+      false,
+    );
   });
 });
 

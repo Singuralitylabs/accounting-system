@@ -21,6 +21,8 @@ export type StatementMapping = {
   // Header cells at the time of mapping (null = the file has no header). A different header on a
   // later import means the layout changed, and the saved indexes would read the wrong columns.
   header: string[] | null;
+  // Cells in the first data row.
+  columnCount: number;
 };
 
 export type StatementLine = {
@@ -158,7 +160,7 @@ const MONEY_TITLE = /額|入金|出金|引き?出|預け?入|預り|支払/;
 
 // The row just above the first data row, when it has both a date title and a money title (card CSVs
 // often start with a holder / card number row instead).
-export const detectHeader = (rows: string[][]): string[] | null => {
+const findJapaneseHeader = (rows: string[][]): string[] | null => {
   const first = findFirstDataRow(rows);
   if (first <= 0) return null;
   const candidate = rows[first - 1].map(normalizeCell);
@@ -166,6 +168,31 @@ export const detectHeader = (rows: string[][]): string[] | null => {
     candidate.some((cell) => pattern.test(cell) && !isAmountCell(cell));
   return hasTitle(DATE_TITLE) && hasTitle(MONEY_TITLE) ? candidate : null;
 };
+
+// Also accepts titles in other words, such as English: as many cells as the data row, all of them text.
+export const detectHeader = (rows: string[][]): string[] | null => {
+  const titled = findJapaneseHeader(rows);
+  if (titled) return titled;
+  const first = findFirstDataRow(rows);
+  if (first <= 0) return null;
+  const candidate = rows[first - 1].map(normalizeCell);
+  return candidate.length === rows[first].length &&
+    candidate.every(
+      (cell) =>
+        cell !== "" && parseStatementDate(cell) === null && !isAmountCell(cell),
+    )
+    ? candidate
+    : null;
+};
+
+// What has to stay the same for a saved mapping to be usable. The column count covers files without a
+// header.
+export const detectLayout = (
+  rows: string[][],
+): Pick<StatementMapping, "header" | "columnCount"> => ({
+  header: detectHeader(rows),
+  columnCount: rows[findFirstDataRow(rows)]?.length ?? 0,
+});
 
 const findColumn = (header: string[], patterns: RegExp[]): number | null => {
   for (const pattern of patterns) {
@@ -180,7 +207,8 @@ export const guessMapping = (
   rows: string[][],
   kind: StatementKind,
 ): StatementMapping => {
-  const header = detectHeader(rows);
+  const header = findJapaneseHeader(rows);
+  const layout = detectLayout(rows);
   const first = rows[findFirstDataRow(rows)] ?? [];
   const dateIndex = first.findIndex((cell) => parseStatementDate(cell));
 
@@ -211,11 +239,11 @@ export const guessMapping = (
       amountColumn: amount,
       withdrawalColumn: withdrawal,
       depositColumn: deposit,
-      header,
+      ...layout,
     };
   }
 
-  // No header: first text cell, then the first amount after it.
+  // No titles to go by: first text cell, then the first amount after it.
   const payee = first.findIndex(
     (cell, index) =>
       index !== dateIndex &&
@@ -232,7 +260,7 @@ export const guessMapping = (
     amountColumn: amount >= 0 ? amount : null,
     withdrawalColumn: null,
     depositColumn: null,
-    header: null,
+    ...layout,
   };
 };
 
@@ -243,11 +271,16 @@ export const isMappingComplete = (mapping: StatementMapping): boolean =>
     mapping.depositColumn !== null);
 
 // Whether the file still has the layout the mapping was made for.
-export const matchesSavedHeader = (
+export const matchesSavedLayout = (
   mapping: StatementMapping,
   rows: string[][],
-): boolean =>
-  JSON.stringify(detectHeader(rows)) === JSON.stringify(mapping.header);
+): boolean => {
+  const { header, columnCount } = detectLayout(rows);
+  return (
+    columnCount === mapping.columnCount &&
+    JSON.stringify(header) === JSON.stringify(mapping.header)
+  );
+};
 
 const isColumn = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -267,6 +300,7 @@ export const parseStatementMapping = (
     !isColumnOrNull(mapping.amountColumn) ||
     !isColumnOrNull(mapping.withdrawalColumn) ||
     !isColumnOrNull(mapping.depositColumn) ||
+    !isColumn(mapping.columnCount) ||
     !(
       mapping.header === null ||
       (Array.isArray(mapping.header) &&
@@ -282,6 +316,7 @@ export const parseStatementMapping = (
     withdrawalColumn: mapping.withdrawalColumn,
     depositColumn: mapping.depositColumn,
     header: mapping.header,
+    columnCount: mapping.columnCount,
   };
   return isMappingComplete(parsed) ? parsed : null;
 };
