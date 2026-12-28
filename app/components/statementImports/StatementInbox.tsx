@@ -129,6 +129,7 @@ const StatementInbox = ({
     };
   });
   const checkedRows = viewRows.filter((row) => row.isChecked);
+  const selectableRows = viewRows.filter((row) => !row.problem);
   const readyCount = viewRows.filter((row) => row.isReady).length;
   // Approval waits for the closed months; the DB rejects closed months anyway.
   const canApprove =
@@ -143,13 +144,28 @@ const StatementInbox = ({
       notifyError(problemRow.problem);
       return;
     }
-    const warned = checkedRows.filter((row) => row.warnings.length > 0).length;
+    // "Select all" also takes in lines that need a look, so they are counted before approval.
+    const notes = [
+      {
+        label: "重複の疑いがある明細",
+        count: checkedRows.filter((row) => row.warnings.length > 0).length,
+      },
+      {
+        label: "前回は対象外にした支払先の明細",
+        count: checkedRows.filter((row) => row.suggestion.previouslyExcluded)
+          .length,
+      },
+      {
+        label: "確認事項が表示されている明細",
+        count: checkedRows.filter((row) => row.suggestion.checks.length > 0)
+          .length,
+      },
+    ]
+      .filter(({ count }) => count > 0)
+      .map(({ label, count }) => `\n${label}が ${count} 件含まれています。`)
+      .join("");
     const confirmed = await confirmAction(
-      `選択した ${checkedRows.length} 件を経理追加収支に登録し、損益計算書に反映しますか？${
-        warned > 0
-          ? `\n重複の疑いがある明細が ${warned} 件含まれています。`
-          : ""
-      }`,
+      `選択した ${checkedRows.length} 件を経理追加収支に登録し、損益計算書に反映しますか？${notes}`,
       { confirmLabel: "承認する" },
     );
     if (!confirmed) return;
@@ -209,7 +225,32 @@ const StatementInbox = ({
             <Table verticalSpacing="sm" className="whitespace-nowrap">
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th className="w-8" />
+                  <Table.Th className="w-8">
+                    <Checkbox
+                      aria-label="このページの明細をすべて選択"
+                      checked={
+                        selectableRows.length > 0 &&
+                        checkedRows.length === selectableRows.length
+                      }
+                      indeterminate={
+                        checkedRows.length > 0 &&
+                        checkedRows.length < selectableRows.length
+                      }
+                      disabled={selectableRows.length === 0}
+                      onChange={(event) => {
+                        const { checked } = event.currentTarget;
+                        setChecks((prev) => ({
+                          ...prev,
+                          ...Object.fromEntries(
+                            selectableRows.map(({ item }) => [
+                              item.id,
+                              checked,
+                            ]),
+                          ),
+                        }));
+                      }}
+                    />
+                  </Table.Th>
                   <Table.Th className="min-w-56">明細</Table.Th>
                   <Table.Th className="min-w-56">判定</Table.Th>
                   <Table.Th />

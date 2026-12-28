@@ -2,6 +2,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import StatementInbox from "@/app/components/statementImports/StatementInbox";
+import { confirmAction } from "@/app/utils/confirmAction";
 import { notifyError, notifySuccess } from "@/app/utils/notify";
 import type { InboxRow } from "@/app/utils/supabase/statementImportData";
 import { renderWithMantine } from "../testUtils/renderWithMantine";
@@ -136,6 +137,47 @@ describe("StatementInbox", () => {
       queryKey: ["profitLoss"],
     });
     expect(mocks.refresh).toHaveBeenCalled();
+  });
+
+  it("見出しのチェックで、承認できる明細をまとめて選択・解除する", async () => {
+    renderInbox([
+      row(1, "前回と同じ"),
+      row(2, "重複あり", { warnings: ["定期費用と重複"] }),
+      row(3, "初めて", { basis: "none", category: "" }),
+      row(4, "月が不明", { checks: ["内容の月を確認してください"] }),
+    ]);
+    const selectAll = screen.getByRole("checkbox", {
+      name: "このページの明細をすべて選択",
+    });
+    expect(selectAll).not.toBeChecked();
+
+    fireEvent.click(selectAll);
+    expect(selectAll).toBeChecked();
+    expect(checkbox("重複あり")).toBeChecked();
+    expect(checkbox("月が不明")).toBeChecked();
+    expect(checkbox("初めて")).not.toBeChecked();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "選択した 3 件を承認" }),
+    );
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalled());
+    const message = vi.mocked(confirmAction).mock.calls[0][0];
+    expect(message).toContain("重複の疑いがある明細が 1 件");
+    expect(message).toContain("確認事項が表示されている明細が 1 件");
+    expect(message).not.toContain("対象外");
+
+    fireEvent.click(selectAll);
+    expect(checkbox("前回と同じ")).not.toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "選択した 0 件を承認" }),
+    ).toBeDisabled();
+  });
+
+  it("承認できる明細がないときは、まとめて選択できない", () => {
+    renderInbox([row(1, "初めて", { basis: "none", category: "" })]);
+    expect(
+      screen.getByRole("checkbox", { name: "このページの明細をすべて選択" }),
+    ).toBeDisabled();
   });
 
   it("画面で直した内容で登録する", async () => {
