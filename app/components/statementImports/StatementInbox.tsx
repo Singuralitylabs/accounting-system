@@ -156,6 +156,11 @@ const StatementInbox = ({
           .length,
       },
       {
+        label: "手入力の登録をもとにした明細（税率は要確認）",
+        count: checkedRows.filter((row) => row.suggestion.basis === "manual")
+          .length,
+      },
+      {
         label: "確認事項が表示されている明細",
         count: checkedRows.filter((row) => row.suggestion.checks.length > 0)
           .length,
@@ -239,13 +244,13 @@ const StatementInbox = ({
                       disabled={selectableRows.length === 0}
                       onChange={(event) => {
                         const { checked } = event.currentTarget;
+                        // Clearing covers unselectable lines too; otherwise they would come back
+                        // checked once their problem is fixed.
+                        const targets = checked ? selectableRows : viewRows;
                         setChecks((prev) => ({
                           ...prev,
                           ...Object.fromEntries(
-                            selectableRows.map(({ item }) => [
-                              item.id,
-                              checked,
-                            ]),
+                            targets.map(({ item }) => [item.id, checked]),
                           ),
                         }));
                       }}

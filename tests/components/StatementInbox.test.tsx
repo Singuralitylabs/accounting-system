@@ -145,6 +145,7 @@ describe("StatementInbox", () => {
       row(2, "重複あり", { warnings: ["定期費用と重複"] }),
       row(3, "初めて", { basis: "none", category: "" }),
       row(4, "月が不明", { checks: ["内容の月を確認してください"] }),
+      row(5, "手入力の登録に似ている", { basis: "manual" }),
     ]);
     const selectAll = screen.getByRole("checkbox", {
       name: "このページの明細をすべて選択",
@@ -158,12 +159,13 @@ describe("StatementInbox", () => {
     expect(checkbox("初めて")).not.toBeChecked();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "選択した 3 件を承認" }),
+      screen.getByRole("button", { name: "選択した 4 件を承認" }),
     );
     await waitFor(() => expect(notifySuccess).toHaveBeenCalled());
     const message = vi.mocked(confirmAction).mock.calls[0][0];
     expect(message).toContain("重複の疑いがある明細が 1 件");
     expect(message).toContain("確認事項が表示されている明細が 1 件");
+    expect(message).toContain("税率は要確認）が 1 件");
     expect(message).not.toContain("対象外");
 
     fireEvent.click(selectAll);
@@ -171,6 +173,19 @@ describe("StatementInbox", () => {
     expect(
       screen.getByRole("button", { name: "選択した 0 件を承認" }),
     ).toBeDisabled();
+  });
+
+  it("まとめて解除した後に入力を直しても、選択された状態に戻らない", () => {
+    renderInbox([row(1, "明細A"), row(2, "明細B")]);
+    const description = screen.getAllByRole("textbox", { name: "内容" })[1];
+    fireEvent.change(description, { target: { value: "" } });
+    expect(checkbox("明細B")).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "このページの明細をすべて選択" }),
+    );
+    fireEvent.change(description, { target: { value: "直した内容" } });
+    expect(checkbox("明細B")).toBeEnabled();
+    expect(checkbox("明細B")).not.toBeChecked();
   });
 
   it("承認できる明細がないときは、まとめて選択できない", () => {
