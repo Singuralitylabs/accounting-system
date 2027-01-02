@@ -39,8 +39,8 @@ BEGIN
 END;
 $$;
 
--- Closed months keep the name saved at closing; renaming only the live row would show up as a change
--- after closing.
+-- Entries of closed months are locked and keep matching the name saved in the closing lines; the app
+-- totals the old name as the current one if the month is reopened.
 UPDATE public.extra_entries
 SET category = 'その他'
 WHERE entry_type = 'expense'
