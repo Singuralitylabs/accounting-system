@@ -8,11 +8,13 @@ vi.mock("@/app/utils/supabase/clients", () => ({ createServerSupabase }));
 vi.mock("@/app/utils/supabase/viewerAccess", () => ({ getAuthorizedViewer }));
 
 import type { StatementRegistration } from "@/app/utils/statementInbox";
+import type { StatementLink } from "@/app/utils/statementRecurring";
 import {
   cancelStatementImport,
   importStatement,
-  registerStatementItems,
+  approveStatementItems,
   setStatementItemsExcluded,
+  unlinkStatementItem,
 } from "@/app/utils/supabase/statementImports";
 
 type Result = {
@@ -65,6 +67,20 @@ const registration: StatementRegistration = {
   payment_method: "クレジットカード",
 };
 
+const link: StatementLink = {
+  item_id: 2,
+  tax_rate: 10,
+  recurring_cost_id: 5,
+  recurring_month: "2026-12-01",
+  actual_amount: null,
+  reason: "明細「家賃」（2026年12月1日）に合わせて修正",
+};
+
+const approve = (
+  entries: StatementRegistration[],
+  links: StatementLink[] = [],
+) => approveStatementItems({ entries, links });
+
 const source = {
   id: null,
   name: " サンプルカード ",
@@ -98,7 +114,8 @@ describe("権限", () => {
     const error = { kind: "forbidden", message: "権限がありません" };
     getAuthorizedViewer.mockResolvedValue({ error });
     expect(await importStatement(source, "a.csv", [line])).toEqual({ error });
-    expect(await registerStatementItems([registration])).toEqual({ error });
+    expect(await approve([registration])).toEqual({ error });
+    expect(await unlinkStatementItem(1)).toEqual({ error });
     expect(await setStatementItemsExcluded([1], true)).toEqual({ error });
     expect(await cancelStatementImport(1)).toEqual({ error });
     expect(client.from).not.toHaveBeenCalled();
@@ -163,15 +180,23 @@ describe("importStatement", () => {
   });
 });
 
-describe("registerStatementItems", () => {
+describe("approveStatementItems", () => {
   it.each([
     [{ message: "NOT_APPLIED", code: "P0001" }, "他の利用者"],
     [{ message: "MONTH_CLOSED", code: "42501" }, "確定"],
-    [{ message: "x", code: "23503" }, "何も登録していません"],
+    [{ message: "x", code: "23503" }, "何も変更していません"],
+    [
+      {
+        message: 'violates unique constraint "statement_items_recurring_key"',
+        code: "23505",
+      },
+      "同じ定期費用の同じ月",
+    ],
+[{ message: "NOT_PAYMENT_MONTH", code: "P0001" }, "定期費用が変更"],
     [{ message: "fetch failed", code: "" }, "確認できませんでした"],
   ])("失敗の種類ごとに理由を伝える: %o", async (error, text) => {
     setup({ rpc: { error } });
-    const result = await registerStatementItems([registration]);
+    const result = await approve([registration], [link]);
     expect(result.error?.message).toContain(text);
   });
 
@@ -183,9 +208,37 @@ describe("registerStatementItems", () => {
       { ...registration, billing_amount: 1 },
       { ...registration, tax_rate: 5 },
     ]) {
-      const result = await registerStatementItems([
+      const result = await approve([
         invalid as unknown as StatementRegistration,
       ]);
+      expect(result.error).toBeDefined();
+    }
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("approveStatementItems の結び付け", () => {
+  it("経理追加収支への登録と結び付けを 1 回の呼び出しで送る", async () => {
+    const { client } = setup({});
+    expect(await approve([registration], [link])).toEqual({});
+    expect(client.rpc).toHaveBeenCalledTimes(1);
+    expect(client.rpc).toHaveBeenCalledWith("approve_statement_items", {
+      p_entries: [registration],
+      p_links: [link],
+    });
+  });
+
+  it("承認する明細がない・結び付けの内容が不正なら拒否する", async () => {
+    const { client } = setup({});
+    expect((await approve([])).error).toBeDefined();
+    for (const invalid of [
+      { ...link, recurring_cost_id: null },
+      { ...link, recurring_month: "2026-12-05" },
+      { ...link, actual_amount: -1 },
+      { ...link, actual_amount: undefined },
+      { ...link, reason: "" },
+    ]) {
+      const result = await approve([], [invalid as unknown as StatementLink]);
       expect(result.error).toBeDefined();
     }
     expect(client.rpc).not.toHaveBeenCalled();
@@ -197,6 +250,7 @@ describe("setStatementItemsExcluded・cancelStatementImport", () => {
     setup({ table: { data: [] } });
     expect((await setStatementItemsExcluded([1], true)).error).toBeDefined();
     expect((await cancelStatementImport(1)).error).toBeDefined();
+    expect((await unlinkStatementItem(1)).error).toBeDefined();
   });
 
   it("登録済みの明細がある取り込みは、取り消せない理由を伝える", async () => {
@@ -204,7 +258,7 @@ describe("setStatementItemsExcluded・cancelStatementImport", () => {
       table: { error: { message: "STATEMENT_ITEM_REGISTERED", code: "P0001" } },
     });
     expect((await cancelStatementImport(1)).error?.message).toContain(
-      "登録済みの明細",
+      "承認済みの明細",
     );
   });
 });

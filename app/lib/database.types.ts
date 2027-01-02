@@ -1037,6 +1037,8 @@ export type Database = {
           item_date: string
           occurrence: number
           payee: string
+          recurring_cost_id: number | null
+          recurring_month: string | null
           source_id: number
           tax_rate: number | null
           updated_at: string
@@ -1052,6 +1054,8 @@ export type Database = {
           item_date: string
           occurrence: number
           payee: string
+          recurring_cost_id?: number | null
+          recurring_month?: string | null
           source_id: number
           tax_rate?: number | null
           updated_at?: string
@@ -1067,6 +1071,8 @@ export type Database = {
           item_date?: string
           occurrence?: number
           payee?: string
+          recurring_cost_id?: number | null
+          recurring_month?: string | null
           source_id?: number
           tax_rate?: number | null
           updated_at?: string
@@ -1084,6 +1090,13 @@ export type Database = {
             columns: ["import_id"]
             isOneToOne: false
             referencedRelation: "statement_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "statement_items_recurring_cost_id_fkey"
+            columns: ["recurring_cost_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_costs"
             referencedColumns: ["id"]
           },
           {
@@ -1539,6 +1552,10 @@ export type Database = {
         Returns: {
           applied_count: number
         }[]
+      }
+      approve_statement_items: {
+        Args: { p_entries: Json; p_links: Json }
+        Returns: number
       }
       auth_user_class: { Args: never; Returns: string }
       auth_user_is_teamleader: { Args: never; Returns: boolean }

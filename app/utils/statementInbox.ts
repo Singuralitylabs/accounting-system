@@ -15,11 +15,16 @@ export const TAX_RATE_LABELS: Record<TaxRate, string> = {
   0: "対象外",
 };
 
+export const TAX_RATE_OPTIONS = TAX_RATES.map((rate) => ({
+  value: String(rate),
+  label: TAX_RATE_LABELS[rate],
+}));
+
 export const isTaxRate = (value: unknown): value is TaxRate =>
   (TAX_RATES as readonly unknown[]).includes(value);
 
 // Statement lines do not show the rate, so an unknown payee starts from the standard one.
-const DEFAULT_TAX_RATE: TaxRate = 10;
+export const DEFAULT_TAX_RATE: TaxRate = 10;
 
 // Tax = amount * rate / (100 + rate) with fractions of a yen dropped, the same rounding as the
 // Stripe screens (consumptionTax). Refunds mirror the purchase.
@@ -87,7 +92,7 @@ type PastEntry = {
   entry_date: string | null;
 };
 
-// A past decision on a statement line. entry = null means it was excluded.
+// A past decision on a statement line. Neither entry nor link means it was excluded.
 export type PastDecision = {
   sourceId: number;
   itemDate: string;
@@ -102,6 +107,8 @@ export type PastDecision = {
         expense_amount: number | null;
       })
     | null;
+  // month: "YYYY-MM"
+  link: { recurringCostId: number; month: string } | null;
 };
 
 export type ManualEntry = PastEntry & {
@@ -277,7 +284,12 @@ export const buildSuggestions = (
   items: InboxItem[],
   references: Pick<InboxReferences, "decisions" | "manualEntries">,
 ): Map<number, Suggestion> => {
-  const latest = latestDecisions(references.decisions, decisionKey);
+  // A payee can bill a recurring cost and other things; the draft of an entry follows the latter.
+  const latest = latestDecisions(
+    references.decisions.filter((decision) => !decision.link),
+    decisionKey,
+  );
+  const latestOfAll = latestDecisions(references.decisions, decisionKey);
   const manualEntries = indexManualEntries(references.manualEntries);
   // The same payee can also be paid from another card or account, so the payment method follows the
   // source.
@@ -330,8 +342,11 @@ export const buildSuggestions = (
         {
           draft,
           basis: decision?.entry ? "past" : manual ? "manual" : "none",
-          previouslyExcluded: !!decision && decision.entry === null,
+          previouslyExcluded: !!decision && !decision.entry,
           checks: [
+            ...(latestOfAll.get(decisionKey(item))?.link
+              ? ["前回は定期費用に結び付けた支払先です"]
+              : []),
             ...(needsCheck ? [MONTH_CHECK] : []),
             ...(decision && isAmountAdjusted(decision)
               ? ["前回は税別の金額を直しています。金額を確認してください"]
@@ -366,19 +381,27 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const daysBetween = (from: string, to: string): number =>
   (Date.parse(to) - Date.parse(from)) / DAY_MS;
 
-// Statement amounts are tax-included, booked amounts tax-excluded.
-const isSameAmount = (
+// The rate at which a booked (tax-excluded) amount gives the statement (tax-included) amount.
+export const matchingTaxRate = (
   statementAmount: number,
   booked: number,
+  rates: readonly TaxRate[] = TAX_RATES,
   withholding = false,
-): boolean =>
-  TAX_RATES.some((rate) => {
+): TaxRate | null =>
+  rates.find((rate) => {
     const gross = booked + Math.trunc((booked * rate) / 100);
     // 10.21% of the tax-excluded amount is withheld from the transfer.
     const paid = withholding ? gross - Math.floor(booked * 0.1021) : gross;
     // 1 yen tolerance: rounding of the tax differs between issuers.
     return Math.abs(paid - statementAmount) <= 1;
-  });
+  }) ?? null;
+
+const isSameAmount = (
+  statementAmount: number,
+  booked: number,
+  withholding = false,
+): boolean =>
+  matchingTaxRate(statementAmount, booked, TAX_RATES, withholding) !== null;
 
 // Payments lag the booked date by up to about 3 months and can precede the due date a little.
 const isNearBookedDate = (bookedDate: string | null, itemDate: string) => {
@@ -395,15 +418,12 @@ const CASH_CARD = /^(キヤツシユ)?カード$/;
 // Debit purchases name the brand but are real expenses.
 const DEBIT = /デビツト|DEBIT/;
 
-export const findDuplicateWarnings = (
+// The same line imported another time. Matters for a link to a recurring cost as well.
+export const findKnownLineWarnings = (
   item: InboxItem,
-  references: Omit<InboxReferences, "decisions">,
+  references: Pick<InboxReferences, "knownLines">,
 ): string[] => {
-  const warnings: string[] = [];
-  const isExpense = item.entryType === "expense";
-  const text = foldPayee(item.payee);
   const key = payeeKey(item.payee);
-
   // The DB skips lines already imported, but not when their text reads differently (the columns were
   // mapped again, or the issuer changed the wording) or came through another source (one card registered
   // twice, a debit card and its bank account; there the payee has to match too). Lines of one file are never duplicates.
@@ -418,16 +438,25 @@ export const findDuplicateWarnings = (
       // Last, because payeeKey is slow and this runs for every pair of lines.
       (line.sourceId === item.sourceId || payeeKey(line.payee) === key),
   );
-  if (known) {
-    const status = {
-      pending: "承認待ち",
-      registered: "承認済み",
-      excluded: "対象外",
-    }[known.status];
-    warnings.push(
-      `別の回に取り込んだ明細「${known.payee}」（${status}）と日付・金額が一致します`,
-    );
-  }
+  if (!known) return [];
+  const status = {
+    pending: "承認待ち",
+    registered: "承認済み",
+    excluded: "対象外",
+  }[known.status];
+  return [
+    `別の回に取り込んだ明細「${known.payee}」（${status}）と日付・金額が一致します`,
+  ];
+};
+
+export const findDuplicateWarnings = (
+  item: InboxItem,
+  references: Omit<InboxReferences, "decisions">,
+): string[] => {
+  const warnings = findKnownLineWarnings(item, references);
+  const isExpense = item.entryType === "expense";
+  const text = foldPayee(item.payee);
+  const key = payeeKey(item.payee);
 
   if (item.sourceKind === "bank" && isExpense && !DEBIT.test(text)) {
     const isCardSource = references.cardSourceNames.some((name) => {

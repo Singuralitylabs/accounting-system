@@ -54,7 +54,8 @@ const DynamicStatementImports = async ({ tab }: Props) => {
   }
   return (
     <StatementInbox
-      rows={inbox.data}
+      rows={inbox.data.rows}
+      recurringCosts={inbox.data.recurringCosts}
       sources={sources.data}
       incomeCategoryList={income.options.map((option) => option.value)}
       expenseCategoryList={expense.options.map((option) => option.value)}

@@ -50,6 +50,7 @@ const decision = (overrides: Partial<PastDecision> = {}): PastDecision => ({
   taxRate: 0,
   decidedAt: "2026-11-30T00:00:00Z",
   entry: pastEntry,
+  link: null,
   ...overrides,
 });
 
@@ -345,6 +346,23 @@ describe("buildSuggestions", () => {
       decisions: [decision({ entry: { ...pastEntry, team: null } })],
     });
     expect(result.draft.team).toBeNull();
+  });
+
+  it("最後に定期費用へ結び付けた支払先でも、経理追加収支の内容は前回の登録から入れて確認を求める", () => {
+    const { draft, basis, checks } = suggest(item(), {
+      decisions: [
+        decision(),
+        decision({
+          itemDate: "2026-11-20",
+          decidedAt: "2026-12-01T00:00:00Z",
+          entry: null,
+          link: { recurringCostId: 1, month: "2026-11" },
+        }),
+      ],
+    });
+    expect(basis).toBe("past");
+    expect(draft.category).toBe("通信費");
+    expect(checks).toContain("前回は定期費用に結び付けた支払先です");
   });
 });
 

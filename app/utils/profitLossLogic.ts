@@ -96,7 +96,10 @@ export const monthDiff = (fromMonth: string, toMonth: string): number => {
 // Charged in full only when inside the applicable period (end_month inclusive) and on a payment
 // month (every cycle interval from start_month).
 export const isRecurringCostChargedInMonth = (
-  recurringCost: RecurringCostType,
+  recurringCost: Pick<
+    RecurringCostType,
+    "start_month" | "end_month" | "payment_cycle"
+  >,
   month: string,
 ): boolean => {
   const start = recurringCost.start_month.slice(0, 7);
