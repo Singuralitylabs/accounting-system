@@ -1,6 +1,10 @@
 "use server";
 
-import { AccessFailure, ExtraEntryInListType } from "../../types/types";
+import {
+  AccessFailure,
+  ExtraEntryInListType,
+  ExtraEntryType,
+} from "../../types/types";
 import {
   buildCopiedExtraEntries,
   toExtraEntryDbRow as toDbRow,
@@ -181,6 +185,17 @@ export const bulkUpsertExtraEntry = async (
   return {};
 };
 
+// Entries registered from a card / bank statement are never copied: next month's statement brings the
+// recurring ones again, and one-off purchases must not repeat.
+const COPY_SOURCE_COLUMNS = "*, statement_items(id)";
+type CopySourceRow = ExtraEntryType & { statement_items?: { id: number } | null };
+const withoutStatementEntries = (
+  rows: CopySourceRow[] | null,
+): ExtraEntryType[] =>
+  (rows ?? []).flatMap(({ statement_items, ...entry }) =>
+    statement_items ? [] : [entry],
+  );
+
 // Previous month's entries (entry_date within it; NULL rows drop out of the range comparison), used
 // for the copy button state, confirmation count and source data.
 export const getPreviousMonthExtraEntries = async (month: string) => {
@@ -191,19 +206,23 @@ export const getPreviousMonthExtraEntries = async (month: string) => {
     endMonth: previousMonth,
   });
 
-  const { data: extraEntryList, error } = await supabase
+  const { data, error } = await supabase
     .from("extra_entries")
-    .select("*")
+    .select(COPY_SOURCE_COLUMNS)
     .gte("entry_date", rangeStart)
     .lt("entry_date", rangeEnd)
     .order("entry_date", { ascending: true })
-    .order("id", { ascending: true });
+    .order("id", { ascending: true })
+    .returns<CopySourceRow[]>();
 
   if (error) {
     console.error("前月の経理追加収支の取得に失敗しました:", error);
   }
 
-  return { extraEntryList, error };
+  return {
+    extraEntryList: error ? null : withoutStatementEntries(data),
+    error,
+  };
 };
 
 // Copies the given previous-month rows into the current month. Write permission is enforced by RLS.
@@ -257,17 +276,21 @@ export const copyExtraEntriesFromPreviousMonth = async (
 
   const { data: sourceEntries, error: sourceError } = await supabase
     .from("extra_entries")
-    .select("*")
+    .select(COPY_SOURCE_COLUMNS)
     .in("id", sourceIds)
     .gte("entry_date", previousRangeStart)
-    .lt("entry_date", previousRangeEnd);
+    .lt("entry_date", previousRangeEnd)
+    .returns<CopySourceRow[]>();
 
   if (sourceError) {
     console.error("経理追加収支の前月コピー元の取得に失敗しました:", sourceError);
     return { insertedCount: 0, skippedCount: 0, error: sourceError };
   }
 
-  const rows = buildCopiedExtraEntries(sourceEntries ?? [], targetMonth);
+  const rows = buildCopiedExtraEntries(
+    withoutStatementEntries(sourceEntries),
+    targetMonth,
+  );
   if (rows.length === 0) {
     return { insertedCount: 0, skippedCount: 0, error: null };
   }

@@ -119,6 +119,8 @@ describe("ROUTE_PERMISSIONS による各保護ルートの認可", () => {
     ["/recurring-costs", "public", true, false],
     ["/extra-entries", "accounting", false, true],
     ["/extra-entries", "public", true, false],
+    ["/statement-imports", "accounting", false, true],
+    ["/statement-imports", "public", true, false],
     ["/external-payments", "accounting", false, true],
     ["/external-payments", "admin", false, true],
     ["/external-payments", "public", true, false],

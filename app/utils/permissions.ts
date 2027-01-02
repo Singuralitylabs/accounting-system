@@ -50,6 +50,8 @@ export const ROUTE_PERMISSIONS: Record<string, Role[]> = {
   "/profit-loss": ["teamleader", "accounting", "admin"],
   "/recurring-costs": ["accounting", "admin"],
   "/extra-entries": ["accounting", "admin"],
+  // Matches statement_* RLS (accounting / admin).
+  "/statement-imports": ["accounting", "admin"],
   // Hub for external payment services; same roles as every service page it lists.
   "/external-payments": ["accounting", "admin"],
   // Matches stripe_* RLS (read: accounting / admin).
@@ -79,6 +81,9 @@ export const ACCOUNTING_ROLES: Role[] = ["accounting", "admin"];
 
 // Matches stripe_item_mappings / stripe_payment_assignments RLS (write: accounting / admin).
 export const STRIPE_ASSIGNMENT_WRITE_CLASSES: Role[] = ACCOUNTING_ROLES;
+
+// Matches statement_* RLS and import_statement_items (accounting / admin).
+export const STATEMENT_WRITE_CLASSES: Role[] = ACCOUNTING_ROLES;
 
 // Closing/reopening a month of budget declarations. Matches budget_declaration_closings RLS
 // (write: accounting / admin); teamleaders may only view the closing state.

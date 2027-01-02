@@ -987,6 +987,144 @@ export type Database = {
         }
         Relationships: []
       }
+      statement_imports: {
+        Row: {
+          file_name: string
+          id: number
+          imported_by_name: string
+          inserted_at: string
+          inserted_count: number
+          skipped_count: number
+          source_id: number
+        }
+        Insert: {
+          file_name: string
+          id?: never
+          imported_by_name: string
+          inserted_at?: string
+          inserted_count?: number
+          skipped_count?: number
+          source_id: number
+        }
+        Update: {
+          file_name?: string
+          id?: never
+          imported_by_name?: string
+          inserted_at?: string
+          inserted_count?: number
+          skipped_count?: number
+          source_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "statement_imports_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "statement_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      statement_items: {
+        Row: {
+          amount: number
+          entry_type: string
+          excluded_at: string | null
+          extra_entry_id: number | null
+          id: number
+          import_id: number
+          inserted_at: string
+          item_date: string
+          occurrence: number
+          payee: string
+          source_id: number
+          tax_rate: number | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          entry_type: string
+          excluded_at?: string | null
+          extra_entry_id?: number | null
+          id?: never
+          import_id: number
+          inserted_at?: string
+          item_date: string
+          occurrence: number
+          payee: string
+          source_id: number
+          tax_rate?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          entry_type?: string
+          excluded_at?: string | null
+          extra_entry_id?: number | null
+          id?: never
+          import_id?: number
+          inserted_at?: string
+          item_date?: string
+          occurrence?: number
+          payee?: string
+          source_id?: number
+          tax_rate?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "statement_items_extra_entry_id_fkey"
+            columns: ["extra_entry_id"]
+            isOneToOne: true
+            referencedRelation: "extra_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "statement_items_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "statement_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "statement_items_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "statement_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      statement_sources: {
+        Row: {
+          id: number
+          inserted_at: string
+          kind: string
+          mapping: NonNullable<Json>
+          name: string
+          payment_method: string
+          updated_at: string
+        }
+        Insert: {
+          id?: never
+          inserted_at?: string
+          kind: string
+          mapping: NonNullable<Json>
+          name: string
+          payment_method: string
+          updated_at?: string
+        }
+        Update: {
+          id?: never
+          inserted_at?: string
+          kind?: string
+          mapping?: NonNullable<Json>
+          name?: string
+          payment_method?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       stripe_disputes: {
         Row: {
           amount: number
@@ -1453,6 +1591,17 @@ export type Database = {
           refunds: Json
         }[]
       }
+      import_statement_items: {
+        Args: { p_file_name: string; p_items: Json; p_source_id: number }
+        Returns: {
+          // NULL when every line was already imported (gen types omits `| null`).
+          import_id: number | null
+          inserted_count: number
+          skipped_count: number
+          skipped_lines: number[]
+        }[]
+      }
+      register_statement_items: { Args: { p_items: Json }; Returns: number }
       replace_budget_declaration_reminder_days: {
         Args: { p_rows: Json }
         Returns: undefined

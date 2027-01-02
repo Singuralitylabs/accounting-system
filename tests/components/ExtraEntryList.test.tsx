@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ExtraEntryList from "@/app/components/extraEntries/ExtraEntryList";
 import { ExtraEntryType } from "@/app/types/types";
 import type { ExtraEntrySuggestion } from "@/app/hooks/useExtraEntryData";
+import type { StatementOrigin } from "@/app/utils/supabase/statementImports";
 import { notifyError, notifySuccess } from "@/app/utils/notify";
 import { addMonths } from "@/app/utils/formatter";
 import { confirmAction } from "@/app/utils/confirmAction";
@@ -35,6 +36,12 @@ const closedMonthsOverrides = vi.hoisted(() => ({
 }));
 const suggestionsState = vi.hoisted(() => ({
   value: [] as ExtraEntrySuggestion[],
+}));
+const originsState = vi.hoisted(() => ({
+  value: undefined as StatementOrigin[] | undefined,
+}));
+vi.mock("@/app/hooks/useStatementOrigins", () => ({
+  useStatementOrigins: () => ({ data: originsState.value }),
 }));
 vi.mock("@/app/hooks/useExtraEntryData", () => ({
   useExtraEntryList: (
@@ -180,6 +187,7 @@ const resetMocks = () => {
   });
   refetch.mockReset();
   vi.mocked(notifyError).mockReset();
+  originsState.value = undefined;
   vi.mocked(notifySuccess).mockReset();
   vi.mocked(confirmAction).mockReset();
   vi.mocked(confirmAction).mockResolvedValue(true);
@@ -649,3 +657,25 @@ describe(
     });
   },
 );
+
+describe("ExtraEntryList（明細からの登録）", () => {
+  beforeEach(resetMocks);
+
+  it("明細から登録した行に、取り込み元の明細を表示する", () => {
+    originsState.value = [
+      {
+        id: 5,
+        extra_entry_id: 1,
+        item_date: "2026-09-08",
+        payee: "SAMPLE CLOUD",
+        amount: 11000,
+        statement_sources: { name: "サンプルカード" },
+      },
+    ];
+    renderList([entry({ id: 1 }), entry({ id: 2 })]);
+    expect(screen.getAllByText(/取り込み元:/)).toHaveLength(1);
+    expect(screen.getByText(/取り込み元:/)).toHaveTextContent(
+      "サンプルカード 2026/09/08 SAMPLE CLOUD",
+    );
+  });
+});

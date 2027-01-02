@@ -45,6 +45,7 @@ type Props = {
   initialReport: PLReportType | null;
   canEditRecurringCosts: boolean;
   canEditExtraEntries: boolean;
+  canImportStatements: boolean;
   canEditAdjustments: boolean;
   canEditLabels: boolean;
   canClose: boolean;
@@ -61,6 +62,7 @@ const ProfitLossView = ({
   initialReport,
   canEditRecurringCosts,
   canEditExtraEntries,
+  canImportStatements,
   canEditAdjustments,
   canEditLabels,
   canClose,
@@ -125,6 +127,7 @@ const ProfitLossView = ({
       <AccountingMasterActions
         canEditRecurringCosts={canEditRecurringCosts}
         canEditExtraEntries={canEditExtraEntries}
+        canImportStatements={canImportStatements}
         // Passing the monthly tab's month while on the annual tab would mismatch the screen.
         month={activeTab === "monthly" ? month : undefined}
       />
