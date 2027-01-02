@@ -234,6 +234,34 @@ describe("確定明細への変換と再構成（Issue #148）", () => {
     },
   );
 
+  it("確定明細に保存済みの旧分類「その他経費」は、確定時点の名前のまま表示する", () => {
+    const input = baseInput({
+      extraEntries: [
+        extraEntry({
+          id: 2,
+          entry_type: "expense",
+          category: "通信費",
+          billing_amount: null,
+          expense_amount: 4000,
+          payment_method: "現金",
+        }),
+      ],
+    });
+    const snapshot = snapshotOf(input);
+    const closing = {
+      ...snapshot,
+      lines: snapshot.lines.map((line) =>
+        line.source_type === "extra_entry"
+          ? { ...line, category: "その他経費" }
+          : line,
+      ),
+    };
+    const closed = buildMonthReport({ ...input, closing });
+    expect(closed.adminCostByItem.map((row) => row.item)).toContain(
+      "その他経費",
+    );
+  });
+
   it("確定済みの月も経理追加収支（支出）の経費を管理費として集計する（確定明細の種別で振り分ける。Issue #164）", () => {
     const input = baseInput({
       extraEntries: [

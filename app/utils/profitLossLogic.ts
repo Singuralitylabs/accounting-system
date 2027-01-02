@@ -31,7 +31,7 @@ import {
   TitledRecurringCostLine,
 } from "../types/types";
 import { teamLabel } from "./constants";
-import { isIncomeExtraEntry } from "./extraEntry";
+import { currentEntryCategory, isIncomeExtraEntry } from "./extraEntry";
 import { addMonths, toFirstOfMonth } from "./formatter";
 import { hasClassAccess } from "./permissions";
 import { StripePLSource, buildStripeMonthLines } from "./stripeAssignment";
@@ -389,7 +389,7 @@ const byNumber =
 export const toExtraEntryLine = (entry: ExtraEntryType): ExtraEntryLine => ({
   extraEntryId: entry.id,
   entryType: entry.entry_type,
-  category: entry.category,
+  category: currentEntryCategory(entry.entry_type, entry.category),
   description: entry.description,
   team: entry.team,
   entryDate: entry.entry_date,

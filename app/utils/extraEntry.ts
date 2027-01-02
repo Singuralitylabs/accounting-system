@@ -22,8 +22,9 @@ export const ENTRY_TYPE_OPTIONS = [
   { value: "expense", label: formatEntryType("expense") },
 ];
 
-// Closed months keep the retired "other" name of the former expense categories (migration 51), so a
-// category carried over from a past entry has to be renamed to the current one.
+// Migration 51 renamed the former "other" expense category except in closed months, so rows with the
+// old name remain. Open-month totals (also after a month is reopened) and anything carried over from
+// a past entry use the current name; closing snapshots are read as saved.
 export const currentEntryCategory = (
   entryType: string,
   category: string,

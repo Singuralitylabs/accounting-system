@@ -596,6 +596,20 @@ describe("buildMonthReport: 定期費用と経理追加収支（支出）の費�
     expect(rows[1].extraEntries.map((e) => e.extraEntryId)).toEqual([1, 3]);
   });
 
+  it("旧分類「その他経費」のまま残る支出（確定を解除した月など）は「その他」にまとめる", () => {
+    const result = buildMonthReport(
+      buildInput({
+        extraEntries: [
+          expense(1, "その他", 100),
+          expense(2, "その他経費", 200),
+        ],
+      }),
+    );
+    expect(
+      result.adminCostByItem.map(({ item, amount }) => [item, amount]),
+    ).toEqual([["その他", 300]]);
+  });
+
   it("費目別の合計は定期費用と経理追加収支（支出）の合計に一致し、収入エントリは含まない", () => {
     const result = buildMonthReport(
       buildInput({
