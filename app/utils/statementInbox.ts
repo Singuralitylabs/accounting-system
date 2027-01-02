@@ -3,6 +3,7 @@
 
 import type { StatementEntryType, StatementKind } from "./statementCsv";
 import { normalizeCell } from "./statementCsv";
+import { currentEntryCategory } from "./extraEntry";
 import { addMonths } from "./formatter";
 
 export const TAX_RATES = [10, 8, 0] as const;
@@ -305,7 +306,9 @@ export const buildSuggestions = (
           )
         : { description: item.payee, needsCheck: false };
       const draft: InboxDraft = {
-        category: past?.category ?? "",
+        category: past
+          ? currentEntryCategory(item.entryType, past.category)
+          : "",
         entryDate: item.itemDate,
         description,
         billingTarget: isExpense

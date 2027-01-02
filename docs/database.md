@@ -88,7 +88,7 @@ PostgreSQL（Supabase）/ スキーマ `public`（補助関数は `private`）�
 
 ### 3.5 select_option_types テーブル
 
-選択肢の種類（`name`: team / category / item / certificate / extra_income_category / extra_expense_category / payment_method）。
+選択肢の種類（`name`: team / category / item / certificate / extra_income_category / extra_expense_category / payment_method）。`item`（品目）は案件の費用・定期費用・事前収支申告（支出）・経理追加収支（支出）で共通の費目。`extra_expense_category` は `item` に統合済みで、アプリからは参照しない（migration 51）。
 
 ### 3.6 select_options テーブル
 
@@ -478,4 +478,4 @@ admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは�
 
 ## 8. 初期データ
 
-選択肢マスタの初期値は `supabase/migrations/20260523053842_06_seed_select_options.sql` と、経理追加収支の追加（`extra_income_category` / `extra_expense_category` / `payment_method`。migration 14）で投入する。経理追加収支の収入分類・支出分類の値は暫定で、管理画面から実運用に合わせて編集する。
+選択肢マスタの初期値は `supabase/migrations/20260523053842_06_seed_select_options.sql` と、経理追加収支の追加（`extra_income_category` / `extra_expense_category` / `payment_method`。migration 14）で投入する。経理追加収支の支出分類は migration 51 で品目（`item`）に統合した。経理追加収支の収入分類の値は暫定で、管理画面から実運用に合わせて編集する。

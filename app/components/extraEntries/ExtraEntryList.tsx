@@ -22,6 +22,7 @@ import {
   teamLabel,
 } from "@/app/utils/constants";
 import { selectChangedExtraEntries } from "@/app/utils/extraEntry";
+import { withCurrent } from "@/app/utils/selectData";
 import {
   formatCurrency,
   formatDateToJp,
@@ -337,7 +338,7 @@ const ExtraEntryList = ({
     <Select
       value={row.category || null}
       placeholder="分類を選択"
-      data={categoryList}
+      data={withCurrent(categoryList, row.category)}
       disabled={isRowLocked(row) || formLocked}
       onChange={(selected) =>
         handleUpdateRow(row.id, { category: selected ?? "" })

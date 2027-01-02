@@ -114,6 +114,17 @@ describe("buildCopiedExtraEntries", () => {
     });
   });
 
+  it("確定済みの月に残る旧分類「その他経費」は「その他」にして複製する（収入は変えない）", () => {
+    const rows = buildCopiedExtraEntries(
+      [
+        entry({ entry_type: "expense", category: "その他経費" }),
+        entry({ category: "その他経費" }),
+      ],
+      "2026-09",
+    );
+    expect(rows.map((row) => row.category)).toEqual(["その他", "その他経費"]);
+  });
+
   it("entry_date が NULL（月未確定）の明細は対象外にする", () => {
     const rows = buildCopiedExtraEntries(
       [entry({ entry_date: null }), entry({ id: 2, entry_date: "2026-08-05" })],

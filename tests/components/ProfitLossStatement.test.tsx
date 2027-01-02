@@ -57,6 +57,15 @@ const extraEntry = (
 // matter: revenue 120,000 - cost 30,000 = 90,000 (contract 70,000 / training 20,000)
 // extra entries (income): billing 50,000 - expense 10,000 = 40,000
 // admin cost: recurring 20,000 + extra entries (expense) 5,000 = 25,000
+const expenseEntry = extraEntry({
+  extraEntryId: 2,
+  entryType: "expense",
+  category: "通信費",
+  description: "郵送代",
+  billingAmount: null,
+  expenseAmount: 5000,
+});
+
 const report = (withTeamBreakdown: boolean): PLReportType => ({
   month: "2026-08",
   revenueTotal: 170000,
@@ -89,11 +98,11 @@ const report = (withTeamBreakdown: boolean): PLReportType => ({
     entries: [{ ...extraEntry({ extraEntryId: 1 }), grossProfit: 40000 }],
   },
   recurringCostTotal: 20000,
-  recurringCostByItem: [
+  adminCostByItem: [
     {
       item: "通信費",
-      amount: 20000,
-      details: [
+      amount: 25000,
+      recurringCosts: [
         {
           ...amount(20000),
           recurringCostId: 1,
@@ -105,21 +114,10 @@ const report = (withTeamBreakdown: boolean): PLReportType => ({
           paymentCycle: "monthly",
         },
       ],
+      extraEntries: [expenseEntry],
     },
   ],
-  extraExpense: {
-    total: 5000,
-    entries: [
-      extraEntry({
-        extraEntryId: 2,
-        entryType: "expense",
-        category: "交通費",
-        description: "出張旅費",
-        billingAmount: null,
-        expenseAmount: 5000,
-      }),
-    ],
-  },
+  extraExpense: { total: 5000, entries: [expenseEntry] },
   stripe: { sales: 0, refunds: 0, revenue: 0, fee: 0, byTarget: [] },
   adminCostTotal: 25000,
   ordinaryProfit: 105000,
@@ -252,7 +250,7 @@ describe("ProfitLossStatement のサマリーカードと損益計算書（Issue
     expect(row).not.toHaveTextContent("経費");
   });
 
-  it("経理追加収支（支出）は管理費合計の内訳に表示する", () => {
+  it("経理追加収支（支出）は定期費用と同じ費目の行に合算し、展開した明細で区別できる", () => {
     renderWithMantine(<Controlled withTeamBreakdown />);
 
     const adminRow = plRow("管理費合計");
@@ -260,18 +258,15 @@ describe("ProfitLossStatement のサマリーカードと損益計算書（Issue
     expect(adminRow).toHaveTextContent(
       "（定期費用 ￥20,000 ＋ 経理追加収支（支出） ￥5,000）",
     );
-    const expenseRow = plRow("経理追加収支（支出）");
-    expect(expenseRow).toHaveTextContent("￥5,000");
-    expect(screen.queryByText("出張旅費")).not.toBeInTheDocument();
-    fireEvent.click(
-      within(expenseRow).getByRole("button", { expanded: false }),
-    );
-    expect(plRow("出張旅費")).toHaveTextContent("￥5,000");
-    expect(
-      screen
-        .getAllByRole("row")
-        .filter((tr) => within(tr).queryByText("出張旅費")),
-    ).toHaveLength(1);
+    expect(screen.queryByText("経理追加収支（支出）")).not.toBeInTheDocument();
+    const itemRow = plRow("通信費");
+    expect(itemRow).toHaveTextContent("￥25,000");
+    expect(screen.queryByText("郵送代")).not.toBeInTheDocument();
+    fireEvent.click(within(itemRow).getByRole("button", { expanded: false }));
+    expect(plRow("回線")).toHaveTextContent("￥20,000");
+    expect(plRow("回線")).not.toHaveTextContent("経理追加収支");
+    expect(plRow("郵送代")).toHaveTextContent("￥5,000");
+    expect(plRow("郵送代")).toHaveTextContent("経理追加収支 / シンラボ");
   });
 
   it("経理追加収支が無い月は経理追加収支の行を出さない", () => {
@@ -412,7 +407,7 @@ describe("ProfitLossStatement のサマリーカードと損益計算書（Issue
       fireEvent.click(openButtons[index]);
       expect(screen.getByText("回線")).toBeInTheDocument();
       expect(screen.getByText("講演謝礼")).toBeInTheDocument();
-      expect(screen.getByText("出張旅費")).toBeInTheDocument();
+      expect(screen.getByText("郵送代")).toBeInTheDocument();
       fireEvent.click(
         screen.getAllByRole("button", {
           name: "損益計算書の内訳をすべて閉じる",
@@ -420,7 +415,7 @@ describe("ProfitLossStatement のサマリーカードと損益計算書（Issue
       );
       expect(screen.queryByText("回線")).not.toBeInTheDocument();
       expect(screen.queryByText("講演謝礼")).not.toBeInTheDocument();
-      expect(screen.queryByText("出張旅費")).not.toBeInTheDocument();
+      expect(screen.queryByText("郵送代")).not.toBeInTheDocument();
       const plTable = screen.getAllByRole("table")[0];
       expect(within(plTable).queryByText("受託案件")).not.toBeInTheDocument();
     },

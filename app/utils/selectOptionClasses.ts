@@ -22,19 +22,14 @@ export const OPTION_CLASSES = [
   {
     optionClass: "item",
     label: "品目",
-    description: "案件の費用の品目の選択肢です。",
+    description:
+      "費用の品目の選択肢です。案件の費用・定期費用・事前収支申告（支出）・経理追加収支（支出）で共通です。",
     group: "matter",
   },
   {
     optionClass: "extra_income_category",
     label: "収入分類",
     description: "経理追加収支（収入）の分類の選択肢です。",
-    group: "extra",
-  },
-  {
-    optionClass: "extra_expense_category",
-    label: "支出分類",
-    description: "経理追加収支（支出）の分類の選択肢です。",
     group: "extra",
   },
   {

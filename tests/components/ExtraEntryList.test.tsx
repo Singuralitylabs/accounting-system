@@ -199,6 +199,20 @@ const resetMocks = () => {
 describe("ExtraEntryList の一括保存", () => {
   beforeEach(resetMocks);
 
+  it("選択肢から外れた分類の行も、分類を空にせず保存済みの値を表示する", () => {
+    renderList([
+      entry({
+        entry_type: "expense",
+        category: "その他経費",
+        entry_date: "2026-08-10",
+        billing_amount: null,
+        expense_amount: 1000,
+        payment_method: "現金",
+      }),
+    ]);
+    expect(screen.getByPlaceholderText("分類を選択")).toHaveValue("その他経費");
+  });
+
   it("編集した行だけを送り、必須チェックも送る行に限る（確定済みの月でロックされた既存行の値で保存が止まらない）", async () => {
     renderList([
       // Closed-month row (not editable in the UI), saved with empty content.

@@ -22,6 +22,15 @@ export const ENTRY_TYPE_OPTIONS = [
   { value: "expense", label: formatEntryType("expense") },
 ];
 
+// Migration 51 renamed the former "other" expense category except in closed months, so rows with the
+// old name remain. Open-month totals (also after a month is reopened) and anything carried over from
+// a past entry use the current name; closing snapshots are read as saved.
+export const currentEntryCategory = (
+  entryType: string,
+  category: string,
+): string =>
+  entryType === "expense" && category === "その他経費" ? "その他" : category;
+
 // Shared by INSERT / UPDATE. Per-type field consistency (income: billed amount, no payment method;
 // expense: expense and payment method, no income-only fields) is aligned here and enforced by the
 // DB CHECK extra_entries_type_fields_check. updated_at is set by a DB trigger.
@@ -112,7 +121,7 @@ export const buildCopiedExtraEntries = (
     .filter((entry) => entry.entry_date !== null)
     .map((entry) => ({
       entry_type: entry.entry_type,
-      category: entry.category,
+      category: currentEntryCategory(entry.entry_type, entry.category),
       entry_date: shiftDateToMonth(entry.entry_date as string, targetMonth),
       invoice_number: null,
       description: entry.description,

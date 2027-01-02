@@ -2,6 +2,7 @@
 // "use server" Supabase access so it can be unit-tested without side effects.
 
 import {
+  AdminCostItemBreakdown,
   AdjustableAmount,
   BusinessLine,
   CostLine,
@@ -19,7 +20,6 @@ import {
   PLReportType,
   ProfitLossAdjustmentType,
   ProfitLossLabelType,
-  RecurringCostItemBreakdown,
   RecurringCostLine,
   RecurringCostType,
   StripeLine,
@@ -31,7 +31,7 @@ import {
   TitledRecurringCostLine,
 } from "../types/types";
 import { teamLabel } from "./constants";
-import { isIncomeExtraEntry } from "./extraEntry";
+import { currentEntryCategory, isIncomeExtraEntry } from "./extraEntry";
 import { addMonths, toFirstOfMonth } from "./formatter";
 import { hasClassAccess } from "./permissions";
 import { StripePLSource, buildStripeMonthLines } from "./stripeAssignment";
@@ -389,7 +389,7 @@ const byNumber =
 export const toExtraEntryLine = (entry: ExtraEntryType): ExtraEntryLine => ({
   extraEntryId: entry.id,
   entryType: entry.entry_type,
-  category: entry.category,
+  category: currentEntryCategory(entry.entry_type, entry.category),
   description: entry.description,
   team: entry.team,
   entryDate: entry.entry_date,
@@ -696,6 +696,38 @@ export const buildCategoryBreakdown = (
     .sort((a, b) => b.grossProfit - a.grossProfit);
 };
 
+// Both kinds of line use the same item options, so the same expense is one row wherever it was
+// registered. Descending by amount.
+export const buildAdminCostByItem = (
+  recurringCosts: readonly TitledRecurringCostLine[],
+  expenseEntries: readonly ExtraEntryLine[],
+): AdminCostItemBreakdown[] => {
+  const items = new Map<string, AdminCostItemBreakdown>();
+  const getItem = (item: string) => {
+    const existing = items.get(item);
+    if (existing) return existing;
+    const created: AdminCostItemBreakdown = {
+      item,
+      amount: 0,
+      recurringCosts: [],
+      extraEntries: [],
+    };
+    items.set(item, created);
+    return created;
+  };
+  recurringCosts.forEach((line) => {
+    const breakdown = getItem(line.item);
+    breakdown.amount += line.actualAmount;
+    breakdown.recurringCosts.push(line);
+  });
+  expenseEntries.forEach((entry) => {
+    const breakdown = getItem(entry.category);
+    breakdown.amount += classifyExtraEntry(entry).adminCost;
+    breakdown.extraEntries.push(entry);
+  });
+  return Array.from(items.values()).sort((a, b) => b.amount - a.amount);
+};
+
 export type AggregateInput = {
   month: string; // "YYYY-MM"
   lines: PLMonthLines;
@@ -734,25 +766,13 @@ export const aggregateMonthLines = ({
   const matterCostTotal = matterTotals.cost + extraIncome.cost;
   const grossProfitTotal = revenueTotal - matterCostTotal;
 
-  // ===== Admin costs (recurring costs by item) =====
-  const recurringItemMap = new Map<string, TitledRecurringCostLine[]>();
-  countedRecurringCosts.forEach((line) => {
-    if (!recurringItemMap.has(line.item)) {
-      recurringItemMap.set(line.item, []);
-    }
-    recurringItemMap.get(line.item)!.push(line);
-  });
-  const recurringCostByItem: RecurringCostItemBreakdown[] = Array.from(
-    recurringItemMap.entries(),
-  )
-    .map(([item, details]) => ({
-      item,
-      amount: details.reduce((sum, detail) => sum + detail.actualAmount, 0),
-      details,
-    }))
-    .sort((a, b) => b.amount - a.amount);
-  const recurringCostTotal = recurringCostByItem.reduce(
-    (sum, item) => sum + item.amount,
+  // ===== Admin costs (recurring costs and expense extra entries by item) =====
+  const adminCostByItem = buildAdminCostByItem(
+    countedRecurringCosts,
+    extraExpense.entries,
+  );
+  const recurringCostTotal = countedRecurringCosts.reduce(
+    (sum, line) => sum + line.actualAmount,
     0,
   );
   // Extra entry (expense) costs and Stripe fees count as admin costs.
@@ -821,8 +841,8 @@ export const aggregateMonthLines = ({
     categoryBreakdown,
     extraIncome,
     recurringCostTotal,
-    recurringCostByItem,
     extraExpense,
+    adminCostByItem,
     stripe,
     adminCostTotal,
     ordinaryProfit: grossProfitTotal - adminCostTotal,

@@ -38,7 +38,7 @@ const DynamicStatementImports = async ({ tab }: Props) => {
       getStatementInbox(),
       getStatementSources(),
       getSelectOptions("extra_income_category"),
-      getSelectOptions("extra_expense_category"),
+      getSelectOptions("item"),
       getSelectOptions("payment_method"),
       getSelectOptions("team"),
       getAllUserInfo(),

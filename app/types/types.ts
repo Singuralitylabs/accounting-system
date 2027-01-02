@@ -234,10 +234,12 @@ export type GrossProfitBreakdown = {
   grossProfit: number;
 };
 
-export type RecurringCostItemBreakdown = {
+// Recurring costs and expense extra entries of one item.
+export type AdminCostItemBreakdown = {
   item: string;
   amount: number;
-  details: TitledRecurringCostLine[];
+  recurringCosts: TitledRecurringCostLine[];
+  extraEntries: ExtraEntryLine[];
 };
 
 export type ExtraIncomeLine = ExtraEntryLine & { grossProfit: number };
@@ -292,8 +294,9 @@ export type PLReportType = {
   // Extra entries are split into income/expense once here (the UI only displays).
   extraIncome: ExtraIncomeSection;
   recurringCostTotal: number;
-  recurringCostByItem: RecurringCostItemBreakdown[];
   extraExpense: ExtraExpenseSection;
+  // recurringCostTotal + extraExpense.total, broken down by item.
+  adminCostByItem: AdminCostItemBreakdown[];
   // Stripe revenue is part of revenueTotal / grossProfitTotal, fees part of adminCostTotal.
   stripe: StripeSection;
   // Live only, accounting / admin only (they can assign); undefined otherwise.

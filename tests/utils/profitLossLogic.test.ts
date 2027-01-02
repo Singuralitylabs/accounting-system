@@ -513,17 +513,17 @@ describe("buildMonthReport: 管理費の費目別集計", () => {
       }),
     );
 
-    expect(report.recurringCostByItem).toHaveLength(2);
-    expect(report.recurringCostByItem[0]).toMatchObject({
+    expect(report.adminCostByItem).toHaveLength(2);
+    expect(report.adminCostByItem[0]).toMatchObject({
       item: "広告宣伝費",
       amount: 30000,
     });
-    expect(report.recurringCostByItem[1]).toMatchObject({
+    expect(report.adminCostByItem[1]).toMatchObject({
       item: "システム料",
       amount: 15000,
     });
     expect(
-      report.recurringCostByItem[1].details.map(
+      report.adminCostByItem[1].recurringCosts.map(
         (detail) => detail.recurringCostId,
       ),
     ).toEqual([1, 2]);
@@ -550,15 +550,83 @@ describe("buildMonthReport: 管理費の費目別集計", () => {
       }),
     );
 
-    const sum = report.recurringCostByItem.reduce(
+    const sum = report.adminCostByItem.reduce(
       (total, row) => total + row.amount,
       0,
     );
     expect(sum).toBe(report.recurringCostTotal);
     expect(report.recurringCostTotal).toBe(130000);
-    expect(report.recurringCostByItem.map((row) => row.item)).not.toContain(
+    expect(report.adminCostByItem.map((row) => row.item)).not.toContain(
       "施設利用料",
     );
+  });
+});
+
+describe("buildMonthReport: 定期費用と経理追加収支（支出）の費目別の合算", () => {
+  const expense = (id: number, category: string, amount: number) =>
+    extraEntry({
+      id,
+      entry_type: "expense",
+      category,
+      billing_amount: null,
+      expense_amount: amount,
+      payment_method: "クレジットカード",
+    });
+  const report = () =>
+    buildMonthReport(
+      buildInput({
+        recurringCosts: [
+          recurringCost({ id: 1, item: "システム料", price: 10000 }),
+        ],
+        extraEntries: [
+          expense(1, "システム料", 2000),
+          expense(2, "交通費", 15000),
+          expense(3, "システム料", -500),
+        ],
+      }),
+    );
+
+  it("同じ費目は 1 行に合算し、明細は定期費用と経理追加収支に分けて持つ。金額の降順", () => {
+    const rows = report().adminCostByItem;
+    expect(rows.map(({ item, amount }) => [item, amount])).toEqual([
+      ["交通費", 15000],
+      ["システム料", 11500],
+    ]);
+    expect(rows[1].recurringCosts.map((l) => l.recurringCostId)).toEqual([1]);
+    expect(rows[1].extraEntries.map((e) => e.extraEntryId)).toEqual([1, 3]);
+  });
+
+  it("旧分類「その他経費」のまま残る支出（確定を解除した月など）は「その他」にまとめる", () => {
+    const result = buildMonthReport(
+      buildInput({
+        extraEntries: [
+          expense(1, "その他", 100),
+          expense(2, "その他経費", 200),
+        ],
+      }),
+    );
+    expect(
+      result.adminCostByItem.map(({ item, amount }) => [item, amount]),
+    ).toEqual([["その他", 300]]);
+  });
+
+  it("費目別の合計は定期費用と経理追加収支（支出）の合計に一致し、収入エントリは含まない", () => {
+    const result = buildMonthReport(
+      buildInput({
+        recurringCosts: [
+          recurringCost({ id: 1, item: "システム料", price: 10000 }),
+        ],
+        extraEntries: [
+          expense(1, "システム料", 2000),
+          extraEntry({ id: 2, category: "協賛金", expense_amount: 700 }),
+        ],
+      }),
+    );
+    expect(result.adminCostByItem).toHaveLength(1);
+    expect(result.adminCostByItem[0].amount).toBe(
+      result.recurringCostTotal + result.extraExpense.total,
+    );
+    expect(result.adminCostTotal).toBe(12000);
   });
 });
 
@@ -864,9 +932,10 @@ describe("buildMonthReport: 全体共通（team IS NULL）の集計", () => {
 
     expect(result.recurringCostTotal).toBe(80000);
     expect(result.adminCostTotal).toBe(85000);
-    expect(result.recurringCostByItem.map((row) => row.item)).toEqual([
+    expect(result.adminCostByItem.map((row) => row.item)).toEqual([
       "施設利用料",
       "システム料",
+      "交通費",
     ]);
     expect(result.ordinaryProfit).toBe(225000);
     expect(result.byTeam).toBeDefined();
@@ -1346,7 +1415,7 @@ describe("buildMonthReport: 損益調整（実績額修正）", () => {
       }),
     );
 
-    const detail = report.recurringCostByItem[0].details[0];
+    const detail = report.adminCostByItem[0].recurringCosts[0];
     expect(detail.actualAmount).toBe(13000);
     expect(report.recurringCostTotal).toBe(13000);
   });
@@ -1740,7 +1809,7 @@ describe("表示タイトル（Issue #150）", () => {
       displayTitle: c.name,
       isCustomTitle: false,
     });
-    expect(report.recurringCostByItem[0].details[0]).toMatchObject({
+    expect(report.adminCostByItem[0].recurringCosts[0]).toMatchObject({
       name: "定期費用3",
       displayTitle: "経理用定期費用",
     });
