@@ -197,13 +197,14 @@ Stripe 決済をチームに振り分け、損益計算書に計上するため�
 
 ### 3.21 明細の取り込み（statement_sources / statement_imports / statement_items）
 
-カード・銀行の明細 CSV の取り込み（migration 50。仕様は `docs/specification.md` 4.22）。
+カード・銀行の明細 CSV の取り込み（migration 50・52。仕様は `docs/specification.md` 4.22）。
 
 - `statement_sources.mapping`: CSV の列の対応（形は `app/utils/statementCsv.ts` の `StatementMapping`）。
-- `statement_items` の状態は列を持たず導出する: `extra_entry_id` あり = 登録済み、`excluded_at` あり = 対象外、どちらもなし = 未処理。`extra_entry_id` は `ON DELETE SET NULL` のため、経理追加収支を削除すると未処理に戻る。
+- `statement_items` の状態は列を持たず導出する: `extra_entry_id` あり = 登録済み、`recurring_cost_id` あり = 定期費用に結び付け済み、`excluded_at` あり = 対象外、どれもなし = 未処理。`extra_entry_id` / `recurring_cost_id` は `ON DELETE SET NULL` のため、経理追加収支・定期費用を削除すると未処理に戻る。
+- `recurring_cost_id` と `recurring_month`（月初日）は、明細がどの定期費用のどの支払月の分かを示す。損益の集計には使わない（定期費用はマスタから計上済みのため）。同じ定期費用の同じ月は UNIQUE で 1 件に限る（2 件目は二重払いの疑い）。外部キーの SET NULL は月の列を消せないため、BEFORE UPDATE トリガーで一緒に NULL にする。
 - `amount` は明細に書かれた税込額（返金はマイナス）。登録時の税率を `tax_rate` に残し、次回の提案に使う。
 - 重複の除外は UNIQUE（取り込み元・日付・内容・収支・金額・`occurrence`）で行う。`occurrence` は 1 ファイル内の同じ内容の行に振る連番で、本当に 2 回あった支払いを 1 件にまとめないためのもの。
-- `statement_imports` を削除するとその回の明細も消える（CASCADE）。登録済みの明細があれば BEFORE DELETE トリガーが `STATEMENT_ITEM_REGISTERED` で拒否する。経理追加収支が残っている間は、結び付きだけを外す UPDATE も同じエラーで拒否する（外せると二重に登録できてしまうため）。
+- `statement_imports` を削除するとその回の明細も消える（CASCADE）。登録済み・結び付け済みの明細があれば BEFORE DELETE トリガーが `STATEMENT_ITEM_REGISTERED` で拒否する。経理追加収支が残っている間は、結び付きだけを外す UPDATE も同じエラーで拒否する（外せると二重に登録できてしまうため）。
 
 ## 4. 列挙型
 
@@ -432,12 +433,13 @@ admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは�
 - `stripe_item_mappings` / `stripe_payment_assignments`: SELECT は admin / accounting とチームリーダー（損益計算書で振り分けを解決するため。顧客情報は持たない）。INSERT / UPDATE / DELETE は admin / accounting のみ。
 - `get_stripe_pl_payments(p_start, p_end)`: 期間内に決済または返金があった決済の金額・手数料・明細（商品 ID・価格 ID・項目名）・返金を返す。チームリーダーは stripe_payments を読めないため SECURITY DEFINER で、顧客名・顧客 ID は返さない。admin / accounting / チームリーダー以外には 0 行を返す（エラーにしない）。anon は EXECUTE 不可。
 
-### 5.20 明細の取り込み（migration 50）
+### 5.20 明細の取り込み（migration 50・52）
 
-3 テーブルとも読み書きは経理担当者・管理者のみ（支払先が分かるため、チームリーダーにも見せない。損益計算書に載った結果は extra_entries で見える）。テーブル権限も絞り、明細の日付・内容・金額は登録後の根拠になるため、取り込んだ後は変更できない（`statement_items` の UPDATE は `extra_entry_id` / `tax_rate` / `excluded_at` の列だけ、INSERT / DELETE は付与しない）。
+3 テーブルとも読み書きは経理担当者・管理者のみ（支払先が分かるため、チームリーダーにも見せない。損益計算書に載った結果は extra_entries で見える）。テーブル権限も絞り、明細の日付・内容・金額は登録後の根拠になるため、取り込んだ後は変更できない（`statement_items` の UPDATE は `extra_entry_id` / `recurring_cost_id` / `recurring_month` / `tax_rate` / `excluded_at` の列だけ、INSERT / DELETE は付与しない）。
 
 - `import_statement_items(p_source_id, p_file_name, p_items)`: 取り込み済みの明細を除いて追加し、件数と除いた行の位置を返す。取り込んだ人の氏名と連番を呼び出し側に決めさせないため SECURITY DEFINER とし、関数内でロールを判定する（`FORBIDDEN`）。1 件も増えなければ取り込みの記録も残さない。
-- `register_statement_items(p_items)`: 明細ごとに extra_entries へ 1 行追加して結び付ける（1 トランザクション）。SECURITY INVOKER で extra_entries の RLS と確定済みの月のロック（5.7・5.14）が適用される。明細の行をロックしてから状態を確認し、他の利用者が先に処理していれば `NOT_APPLIED` で全体を取り消す（二重登録を防ぐ）。
+- `register_statement_items(p_items)`: 明細ごとに extra_entries へ 1 行追加して結び付ける（1 トランザクション）。SECURITY INVOKER で extra_entries の RLS と確定済みの月のロック（5.7・5.14）が適用される。明細の行をロックしてから状態を確認し、他の利用者が先に処理していれば `NOT_APPLIED` で全体を取り消す（二重登録を防ぐ）。画面からは次の関数を通して呼ぶ。
+- `approve_statement_items(p_entries, p_links)`: 取り込み箱の承認。`p_entries` を `register_statement_items` で登録し、`p_links` の明細を定期費用に結び付ける（1 トランザクション）。実績額の指定があれば `save_profit_loss_adjustment` を呼ぶため、確定済みの月は結び付けだけができ、実績額の変更は `MONTH_CLOSED` で全体を取り消す。SECURITY INVOKER。
 
 ## 6. トリガー
 

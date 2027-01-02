@@ -4,13 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import StatementInbox from "@/app/components/statementImports/StatementInbox";
 import { confirmAction } from "@/app/utils/confirmAction";
 import { notifyError, notifySuccess } from "@/app/utils/notify";
+import type {
+  LinkSuggestion,
+  LinkableCost,
+} from "@/app/utils/statementRecurring";
 import type { InboxRow } from "@/app/utils/supabase/statementImportData";
 import { renderWithMantine } from "../testUtils/renderWithMantine";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   invalidateQueries: vi.fn(),
-  registerStatementItems: vi.fn(),
+  approveStatementItems: vi.fn(),
   setStatementItemsExcluded: vi.fn(),
   importStatement: vi.fn(),
 }));
@@ -29,7 +33,7 @@ vi.mock("@/app/hooks/useClosedMonths", () => ({
   }),
 }));
 vi.mock("@/app/utils/supabase/statementImports", () => ({
-  registerStatementItems: mocks.registerStatementItems,
+  approveStatementItems: mocks.approveStatementItems,
   setStatementItemsExcluded: mocks.setStatementItemsExcluded,
   importStatement: mocks.importStatement,
 }));
@@ -49,6 +53,8 @@ const row = (
     basis?: "past" | "manual" | "none";
     warnings?: string[];
     checks?: string[];
+    amount?: number;
+    link?: Partial<LinkSuggestion>;
   } = {},
 ): InboxRow => ({
   item: {
@@ -61,7 +67,7 @@ const row = (
     entryType: "expense",
     itemDate: overrides.itemDate ?? "2026-12-05",
     payee,
-    amount: 1100,
+    amount: overrides.amount ?? 1100,
   },
   suggestion: {
     draft: {
@@ -80,12 +86,36 @@ const row = (
     checks: overrides.checks ?? [],
   },
   warnings: overrides.warnings ?? [],
+  link: overrides.link
+    ? {
+        recurringCostId: 1,
+        month: "2026-12",
+        taxRate: 10,
+        basis: "past",
+        isReady: true,
+        needsMonthCheck: false,
+        ...overrides.link,
+      }
+    : null,
+  linkWarnings: [],
 });
 
-const renderInbox = (rows: InboxRow[]) =>
+const rent: LinkableCost = {
+  id: 1,
+  name: "オフィス家賃",
+  price: 150000,
+  start_month: "2026-01-01",
+  end_month: null,
+  payment_cycle: "monthly",
+  adjustments: [],
+  linkedLines: [{ month: "2026-11", payee: "フドウサン 11" }],
+};
+
+const renderInbox = (rows: InboxRow[], recurringCosts: LinkableCost[] = []) =>
   renderWithMantine(
     <StatementInbox
       rows={rows}
+      recurringCosts={recurringCosts}
       sources={[]}
       incomeCategoryList={["協賛金"]}
       expenseCategoryList={["通信費"]}
@@ -101,7 +131,7 @@ const checkbox = (payee: string) =>
 describe("StatementInbox", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.registerStatementItems.mockResolvedValue({});
+    mocks.approveStatementItems.mockResolvedValue({});
     mocks.setStatementItemsExcluded.mockResolvedValue({});
   });
 
@@ -126,13 +156,16 @@ describe("StatementInbox", () => {
       screen.getByRole("button", { name: "選択した 1 件を承認" }),
     );
     await waitFor(() => expect(notifySuccess).toHaveBeenCalled());
-    expect(mocks.registerStatementItems).toHaveBeenCalledWith([
-      expect.objectContaining({
-        item_id: 1,
-        expense_amount: 1000,
-        tax_rate: 10,
-      }),
-    ]);
+    expect(mocks.approveStatementItems).toHaveBeenCalledWith({
+      entries: [
+        expect.objectContaining({
+          item_id: 1,
+          expense_amount: 1000,
+          tax_rate: 10,
+        }),
+      ],
+      links: [],
+    });
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["profitLoss"],
     });
@@ -202,9 +235,10 @@ describe("StatementInbox", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /件を承認/ }));
     await waitFor(() =>
-      expect(mocks.registerStatementItems).toHaveBeenCalledWith([
-        expect.objectContaining({ description: "直した内容" }),
-      ]),
+      expect(mocks.approveStatementItems).toHaveBeenCalledWith({
+        entries: [expect.objectContaining({ description: "直した内容" })],
+        links: [],
+      }),
     );
   });
 
@@ -219,14 +253,15 @@ describe("StatementInbox", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /件を承認/ }));
     await waitFor(() =>
-      expect(mocks.registerStatementItems).toHaveBeenCalledWith([
-        expect.objectContaining({ billing_target: "見本商事" }),
-      ]),
+      expect(mocks.approveStatementItems).toHaveBeenCalledWith({
+        entries: [expect.objectContaining({ billing_target: "見本商事" })],
+        links: [],
+      }),
     );
   });
 
   it("登録に失敗したらエラーを出し、最新の内容を取り直す", async () => {
-    mocks.registerStatementItems.mockResolvedValue({
+    mocks.approveStatementItems.mockResolvedValue({
       error: { kind: "validationFailed", message: "処理済みです" },
     });
     renderInbox([row(1, "明細")]);
@@ -253,5 +288,107 @@ describe("StatementInbox", () => {
     await waitFor(() =>
       expect(mocks.setStatementItemsExcluded).toHaveBeenCalledWith([7], true),
     );
+  });
+
+  describe("定期費用の支払い", () => {
+    it("前回と同じ定期費用で金額も一致する明細は、そのまま結び付けられる", async () => {
+      renderInbox(
+        [row(1, "フドウサン 12", { amount: 165000, link: {} }), row(2, "文具")],
+        [rent],
+      );
+      expect(checkbox("フドウサン 12")).toBeChecked();
+      fireEvent.click(
+        screen.getByRole("button", { name: "選択した 2 件を承認" }),
+      );
+      await waitFor(() =>
+        expect(mocks.approveStatementItems).toHaveBeenCalledWith({
+          entries: [expect.objectContaining({ item_id: 2 })],
+          links: [
+            expect.objectContaining({
+              item_id: 1,
+              recurring_cost_id: 1,
+              recurring_month: "2026-12-01",
+              actual_amount: null,
+            }),
+          ],
+        }),
+      );
+      const message = vi.mocked(confirmAction).mock.calls[0][0];
+      expect(message).toContain("損益計算書に反映：1 件");
+      expect(message).toContain("結び付け（損益計算書には追加しない）：1 件");
+      expect(message).not.toContain("実績額");
+    });
+
+    it("金額が違うときは差額を示し、選んだときだけ実績額を合わせる", async () => {
+      renderInbox(
+        [
+          row(1, "フドウサン 12", {
+            amount: 170500,
+            link: { isReady: false },
+          }),
+        ],
+        [rent],
+      );
+      expect(checkbox("フドウサン 12")).not.toBeChecked();
+      expect(screen.getByText(/差額/)).toHaveTextContent("5,000");
+      fireEvent.click(checkbox("フドウサン 12"));
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: /実績額を明細に合わせる/ }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /件を承認/ }));
+      await waitFor(() =>
+        expect(mocks.approveStatementItems).toHaveBeenCalledWith({
+          entries: [],
+          links: [expect.objectContaining({ actual_amount: 155000 })],
+        }),
+      );
+    });
+
+    it("確定済みの月は結び付けだけでき、実績額は変えられない", () => {
+      renderInbox(
+        [
+          row(1, "フドウサン 10", {
+            itemDate: "2026-10-31",
+            amount: 170500,
+            link: { month: "2026-10", isReady: false },
+          }),
+        ],
+        [rent],
+      );
+      expect(checkbox("フドウサン 10")).toBeEnabled();
+      expect(
+        screen.getByRole("checkbox", { name: /実績額を明細に合わせる/ }),
+      ).toBeDisabled();
+    });
+
+    it("同じ月に 2 件目は選べず、二重払いの可能性を示す", () => {
+      renderInbox(
+        [
+          row(1, "フドウサン A", { amount: 165000, link: {} }),
+          row(2, "フドウサン B", { amount: 165000, link: {} }),
+          row(3, "フドウサン C", {
+            amount: 165000,
+            link: { month: "2026-11" },
+          }),
+        ],
+        [rent],
+      );
+      expect(checkbox("フドウサン A")).toBeChecked();
+      expect(checkbox("フドウサン B")).toBeDisabled();
+      expect(checkbox("フドウサン C")).toBeDisabled();
+      expect(screen.getAllByText(/二重払いの可能性/)).toHaveLength(2);
+      // The month is free again once the first line is cleared.
+      fireEvent.click(checkbox("フドウサン A"));
+      expect(checkbox("フドウサン B")).toBeEnabled();
+    });
+
+    it("返金や収入の明細では選べない", () => {
+      const income = row(2, "入金");
+      income.item.entryType = "income";
+      renderInbox([row(1, "返金", { amount: -1100 }), income], [rent]);
+      expect(
+        screen.queryByRole("combobox", { name: "処理" }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

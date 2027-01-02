@@ -50,6 +50,7 @@ const decision = (overrides: Partial<PastDecision> = {}): PastDecision => ({
   taxRate: 0,
   decidedAt: "2026-11-30T00:00:00Z",
   entry: pastEntry,
+  link: null,
   ...overrides,
 });
 

@@ -189,7 +189,7 @@ const RecurringCostList = ({ initialData, itemList, teamList }: Props) => {
             <Table.Tr>
               <Table.Th className="min-w-44">名称</Table.Th>
               <Table.Th className="min-w-36">品目</Table.Th>
-              <Table.Th className="min-w-32">支払額（1回）</Table.Th>
+              <Table.Th className="min-w-32">支払額（1回・税別）</Table.Th>
               <Table.Th className="min-w-32">支払サイクル</Table.Th>
               <Table.Th className="min-w-36">チーム</Table.Th>
               <Table.Th className="min-w-36">適用開始月</Table.Th>

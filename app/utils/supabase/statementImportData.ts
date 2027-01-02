@@ -12,6 +12,7 @@ import {
 import {
   buildSuggestions,
   findDuplicateWarnings,
+  findKnownLineWarnings,
   statementHistoryStart,
   type InboxItem,
   type InboxReferences,
@@ -19,6 +20,11 @@ import {
   type PastDecision,
   type Suggestion,
 } from "../statementInbox";
+import {
+  buildLinkSuggestions,
+  type LinkableCost,
+  type LinkSuggestion,
+} from "../statementRecurring";
 import { createServerSupabase } from "./clients";
 import { fetchAllPages } from "./paging";
 
@@ -94,12 +100,45 @@ type DecisionRow = {
   amount: number;
   tax_rate: number | null;
   updated_at: string;
+  recurring_cost_id: number | null;
+  recurring_month: string | null;
   extra_entries: PastDecision["entry"];
+};
+
+type RecurringCostRow = Pick<
+  LinkableCost,
+  "id" | "name" | "price" | "start_month" | "end_month" | "payment_cycle"
+> & {
+  profit_loss_adjustments: { target_month: string; adjustment_amount: number }[];
+  statement_items: { recurring_month: string; payee: string }[];
+};
+
+const toMonth = (date: string): string => date.slice(0, 7);
+
+const toLinkableCost = ({
+  profit_loss_adjustments: adjustments,
+  statement_items: lines,
+  ...cost
+}: RecurringCostRow): LinkableCost => ({
+  ...cost,
+  price: Number(cost.price),
+  adjustments: adjustments.map((row) => ({
+    month: toMonth(row.target_month),
+    amount: Number(row.adjustment_amount),
+  })),
+  linkedLines: lines.map((row) => ({
+    month: toMonth(row.recurring_month),
+    payee: row.payee,
+  })),
+});
+
+type References = Omit<InboxReferences, "recurringCosts"> & {
+  recurringCosts: LinkableCost[];
 };
 
 const fetchReferences = async (
   items: InboxItem[],
-): Promise<Result<InboxReferences>> => {
+): Promise<Result<References>> => {
   const supabase = createServerSupabase();
   const historyStart = statementHistoryStart(currentJstMonth());
   const dates = items.map((item) => item.itemDate).sort();
@@ -123,10 +162,12 @@ const fetchReferences = async (
       supabase
         .from("statement_items")
         .select(
-          "id, import_id, source_id, entry_type, item_date, payee, amount, tax_rate, updated_at, extra_entries(category, description, billing_target, manager_id, team, payment_method, entry_date, billing_amount, expense_amount)",
+          "id, import_id, source_id, entry_type, item_date, payee, amount, tax_rate, updated_at, recurring_cost_id, recurring_month, extra_entries(category, description, billing_target, manager_id, team, payment_method, entry_date, billing_amount, expense_amount)",
         )
         .gte("item_date", referenceStart)
-        .or("extra_entry_id.not.is.null,excluded_at.not.is.null")
+        .or(
+          "extra_entry_id.not.is.null,recurring_cost_id.not.is.null,excluded_at.not.is.null",
+        )
         .gt("id", afterId)
         .order("id", { ascending: true })
         .limit(limit)
@@ -167,13 +208,16 @@ const fetchReferences = async (
         .order("id", { ascending: true })
         .limit(limit),
     ),
-    fetchAllPages((afterId, limit) =>
+    fetchAllPages<RecurringCostRow>((afterId, limit) =>
       supabase
         .from("recurring_costs")
-        .select("id, name, price, start_month, end_month")
+        .select(
+          "id, name, price, start_month, end_month, payment_cycle, profit_loss_adjustments(target_month, adjustment_amount), statement_items(recurring_month, payee)",
+        )
         .gt("id", afterId)
         .order("id", { ascending: true })
-        .limit(limit),
+        .limit(limit)
+        .returns<RecurringCostRow[]>(),
     ),
     supabase
       .from("stripe_payouts")
@@ -205,6 +249,13 @@ const fetchReferences = async (
         taxRate: row.tax_rate,
         decidedAt: row.updated_at,
         entry: row.extra_entries,
+        link:
+          row.recurring_cost_id !== null && row.recurring_month !== null
+            ? {
+                recurringCostId: row.recurring_cost_id,
+                month: toMonth(row.recurring_month),
+              }
+            : null,
       })),
       knownLines: [
         ...items.map((item) => ({ ...item, status: "pending" as const })),
@@ -216,9 +267,10 @@ const fetchReferences = async (
           itemDate: row.item_date,
           payee: row.payee,
           amount: row.amount,
-          status: row.extra_entries
-            ? ("registered" as const)
-            : ("excluded" as const),
+          status:
+            row.extra_entries || row.recurring_cost_id !== null
+              ? ("registered" as const)
+              : ("excluded" as const),
         })),
       ],
       manualEntries: (manualEntries.data ?? []).filter(
@@ -244,7 +296,7 @@ const fetchReferences = async (
               },
             ],
       ),
-      recurringCosts: recurringCosts.data ?? [],
+      recurringCosts: (recurringCosts.data ?? []).map(toLinkableCost),
       stripePayouts: (payouts.data ?? []).map((row) => ({
         amount: row.amount,
         // Stripe's arrival date is midnight UTC of the bank date.
@@ -262,15 +314,22 @@ export type InboxRow = {
   item: InboxItem;
   suggestion: Suggestion;
   warnings: string[];
+  // null = no recurring cost looks like this line.
+  link: LinkSuggestion | null;
+  // Warnings that also apply when the line is linked instead of booked.
+  linkWarnings: string[];
 };
 
-export const getStatementInbox = async (): Promise<Result<InboxRow[]>> => {
+export type Inbox = { rows: InboxRow[]; recurringCosts: LinkableCost[] };
+
+export const getStatementInbox = async (): Promise<Result<Inbox>> => {
   const supabase = createServerSupabase();
   const pending = await fetchAllPages<ItemRow>((afterId, limit) =>
     supabase
       .from("statement_items")
       .select(ITEM_COLUMNS)
       .is("extra_entry_id", null)
+      .is("recurring_cost_id", null)
       .is("excluded_at", null)
       .gt("id", afterId)
       .order("id", { ascending: true })
@@ -279,57 +338,79 @@ export const getStatementInbox = async (): Promise<Result<InboxRow[]>> => {
   );
   if (pending.error) return { data: null, error: pending.error };
   const items = (pending.data ?? []).map(toInboxItem);
-  if (items.length === 0) return { data: [], error: null };
+  if (items.length === 0) {
+    return { data: { rows: [], recurringCosts: [] }, error: null };
+  }
 
   const references = await fetchReferences(items);
   if (!references.data) return { data: null, error: references.error };
   const { data } = references;
   const suggestions = buildSuggestions(items, data);
+  const links = buildLinkSuggestions(items, data);
   return {
-    data: items
-      .sort((a, b) => a.itemDate.localeCompare(b.itemDate) || a.id - b.id)
-      .map((item) => ({
-        item,
-        suggestion: suggestions.get(item.id)!,
-        warnings: findDuplicateWarnings(item, data),
-      })),
+    data: {
+      rows: items
+        .sort((a, b) => a.itemDate.localeCompare(b.itemDate) || a.id - b.id)
+        .map((item) => ({
+          item,
+          suggestion: suggestions.get(item.id)!,
+          warnings: findDuplicateWarnings(item, data),
+          link: links.get(item.id) ?? null,
+          linkWarnings: findKnownLineWarnings(item, data),
+        })),
+      recurringCosts: data.recurringCosts,
+    },
     error: null,
   };
 };
 
 export type DoneRow = {
   item: InboxItem;
-  // null = excluded.
   entry: {
     category: string;
     description: string;
     entry_date: string | null;
     team: string | null;
   } | null;
+  link: {
+    costName: string;
+    month: string; // YYYY-MM
+    // The month's actual amount is corrected; undoing the link leaves that.
+    hasAdjustment: boolean;
+  } | null;
+  // Neither entry nor link = excluded.
 };
 
-const REGISTERED_LIST_LIMIT = 300;
+type DoneItemRow = ItemRow & {
+  recurring_month: string | null;
+  extra_entries: DoneRow["entry"];
+  recurring_costs: {
+    name: string;
+    profit_loss_adjustments: { target_month: string }[];
+  } | null;
+};
 
-// Newest registered lines (older ones are reachable from the extra entries they created) and every
-// excluded line, because this list is the only way back for those.
+const DONE_LIST_LIMIT = 300;
+
+// Newest registered and linked lines, and every excluded line, because this list is the only way back
+// for those.
 export const getDoneStatementItems = async (): Promise<Result<DoneRow[]>> => {
   const supabase = createServerSupabase();
-  const [registered, excluded] = await Promise.all([
+  const [done, excluded] = await Promise.all([
     supabase
       .from("statement_items")
       .select(
-        `${ITEM_COLUMNS}, extra_entries(category, description, entry_date, team)`,
+        `${ITEM_COLUMNS}, recurring_month, extra_entries(category, description, entry_date, team), recurring_costs(name, profit_loss_adjustments(target_month))`,
       )
-      .not("extra_entry_id", "is", null)
+      .or("extra_entry_id.not.is.null,recurring_cost_id.not.is.null")
       .order("item_date", { ascending: false })
       .order("id", { ascending: false })
-      .limit(REGISTERED_LIST_LIMIT)
-      .returns<(ItemRow & { extra_entries: DoneRow["entry"] })[]>(),
+      .limit(DONE_LIST_LIMIT)
+      .returns<DoneItemRow[]>(),
     fetchAllPages<ItemRow>((afterId, limit) =>
       supabase
         .from("statement_items")
         .select(ITEM_COLUMNS)
-        .is("extra_entry_id", null)
         .not("excluded_at", "is", null)
         .gt("id", afterId)
         .order("id", { ascending: true })
@@ -337,17 +418,29 @@ export const getDoneStatementItems = async (): Promise<Result<DoneRow[]>> => {
         .returns<ItemRow[]>(),
     ),
   ]);
-  const error = registered.error ?? excluded.error;
+  const error = done.error ?? excluded.error;
   if (error) return { data: null, error };
   return {
     data: [
-      ...(registered.data ?? []).map((row) => ({
+      ...(done.data ?? []).map((row) => ({
         item: toInboxItem(row),
         entry: row.extra_entries,
+        link:
+          row.recurring_costs && row.recurring_month
+            ? {
+                costName: row.recurring_costs.name,
+                month: toMonth(row.recurring_month),
+                hasAdjustment:
+                  row.recurring_costs.profit_loss_adjustments.some(
+                    ({ target_month }) => target_month === row.recurring_month,
+                  ),
+              }
+            : null,
       })),
       ...(excluded.data ?? []).map((row) => ({
         item: toInboxItem(row),
         entry: null,
+        link: null,
       })),
     ].sort(
       (a, b) =>

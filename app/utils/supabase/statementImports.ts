@@ -15,8 +15,13 @@ import {
   type StatementMapping,
 } from "../statementCsv";
 import { isTaxRate, type StatementRegistration } from "../statementInbox";
+import type { StatementLink } from "../statementRecurring";
 import { createServerSupabase } from "./clients";
-import { UNIQUE_VIOLATION, isMonthClosedError } from "./errorCodes";
+import {
+  FOREIGN_KEY_VIOLATION,
+  UNIQUE_VIOLATION,
+  isMonthClosedError,
+} from "./errorCodes";
 import { fetchAllByIds } from "./paging";
 import { getAuthorizedViewer } from "./viewerAccess";
 
@@ -180,38 +185,75 @@ const isRegistration = (value: unknown): value is StatementRegistration => {
   );
 };
 
+const isLink = (value: unknown): value is StatementLink => {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Partial<StatementLink>;
+  return (
+    isPositiveId(row.item_id) &&
+    isTaxRate(row.tax_rate) &&
+    isPositiveId(row.recurring_cost_id) &&
+    typeof row.recurring_month === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])-01$/.test(row.recurring_month) &&
+    (row.actual_amount === null ||
+      (typeof row.actual_amount === "number" &&
+        Number.isSafeInteger(row.actual_amount) &&
+        row.actual_amount > 0)) &&
+    isFilledText(row.reason)
+  );
+};
+
 const STALE_MESSAGE =
   "他の利用者が処理した明細が含まれていたため、何も変更しませんでした。最新の内容を表示します。";
 
-export const registerStatementItems = async (
-  registrations: StatementRegistration[],
-): Promise<StatementWriteResult> => {
+// entries go to extra_entries (P&L); links settle a recurring cost that is in the P&L already.
+export const approveStatementItems = async ({
+  entries,
+  links,
+}: {
+  entries: StatementRegistration[];
+  links: StatementLink[];
+}): Promise<StatementWriteResult> => {
   const { profileInfo, error } = await authorize();
   if (!profileInfo) return { error };
   if (
-    !Array.isArray(registrations) ||
-    registrations.length === 0 ||
-    !registrations.every(isRegistration)
+    !Array.isArray(entries) ||
+    !Array.isArray(links) ||
+    entries.length + links.length === 0 ||
+    !entries.every(isRegistration) ||
+    !links.every(isLink)
   ) {
-    return invalid("登録する内容に未入力の項目があります。");
+    return invalid("承認する内容に未入力の項目があります。");
   }
 
   const { error: rpcError } = await createServerSupabase().rpc(
-    "register_statement_items",
-    { p_items: registrations },
+    "approve_statement_items",
+    { p_entries: entries, p_links: links },
   );
   if (!rpcError) return {};
   if (rpcError.message.includes("NOT_APPLIED")) return invalid(STALE_MESSAGE);
   if (isMonthClosedError(rpcError)) {
-    return invalid(`${CLOSED_MONTH_LOCK_MESSAGE}（何も登録していません）`);
+    return invalid(`${CLOSED_MONTH_LOCK_MESSAGE}（何も変更していません）`);
   }
-  console.error("明細の登録に失敗しました:", rpcError);
+  // Another user linked that month, or deleted the recurring cost, in the meantime. extra_entries has
+  // foreign keys of its own (the manager), so the constraint name decides.
+  if (
+    (rpcError.code === UNIQUE_VIOLATION ||
+      rpcError.code === FOREIGN_KEY_VIOLATION) &&
+    rpcError.message.includes("statement_items_recurring")
+  ) {
+    return invalid(
+      rpcError.code === UNIQUE_VIOLATION
+        ? "同じ定期費用の同じ月に結び付け済みの明細があるため、何も変更しませんでした。最新の内容を表示します。"
+        : "選択した定期費用が削除されているため、何も変更しませんでした。最新の内容を表示します。",
+    );
+  }
+  console.error("明細の承認に失敗しました:", rpcError);
   // An empty code is a transport failure: the commit may have gone through. Retrying is safe because
   // a registered line is rejected with NOT_APPLIED.
   return failure(
     rpcError.code
-      ? "明細の登録に失敗しました。何も登録していません。"
-      : "明細の登録結果を確認できませんでした。最新の内容を表示します。",
+      ? "明細の承認に失敗しました。何も変更していません。"
+      : "明細の承認の結果を確認できませんでした。最新の内容を表示します。",
   );
 };
 
@@ -233,7 +275,8 @@ export const setStatementItemsExcluded = async (
     .from("statement_items")
     .update({ excluded_at: excluded ? new Date().toISOString() : null })
     .in("id", itemIds)
-    .is("extra_entry_id", null);
+    .is("extra_entry_id", null)
+    .is("recurring_cost_id", null);
   const { data, error: updateError } = await (
     excluded
       ? update.is("excluded_at", null)
@@ -247,6 +290,31 @@ export const setStatementItemsExcluded = async (
     return invalid(
       "他の利用者が処理した明細は変更しませんでした。最新の内容を表示します。",
     );
+  }
+  return {};
+};
+
+// Puts a linked line back in the inbox. An actual amount set together with the link stays: it may have
+// been edited since.
+export const unlinkStatementItem = async (
+  itemId: number,
+): Promise<StatementWriteResult> => {
+  const { profileInfo, error } = await authorize();
+  if (!profileInfo) return { error };
+  if (!isPositiveId(itemId)) return invalid("明細の指定が不正です。");
+
+  const { data, error: updateError } = await createServerSupabase()
+    .from("statement_items")
+    .update({ recurring_cost_id: null })
+    .eq("id", itemId)
+    .not("recurring_cost_id", "is", null)
+    .select("id");
+  if (updateError) {
+    console.error("明細の結び付けの取り消しに失敗しました:", updateError);
+    return failure("結び付けの取り消しに失敗しました。");
+  }
+  if (!data || data.length === 0) {
+    return invalid("この明細の結び付けは取り消し済みです。");
   }
   return {};
 };
@@ -265,7 +333,7 @@ export const cancelStatementImport = async (
     .select("id");
   if (deleteError?.message.includes("STATEMENT_ITEM_REGISTERED")) {
     return invalid(
-      "損益計算書に登録済みの明細があるため取り消せません。先に経理追加収支から該当の行を削除してください。",
+      "承認済みの明細があるため取り消せません。先に、経理追加収支から該当の行を削除するか、「処理済み」で定期費用との結び付けを取り消してください。",
     );
   }
   if (deleteError) {

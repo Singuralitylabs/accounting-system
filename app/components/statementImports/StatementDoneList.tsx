@@ -5,9 +5,17 @@ import Link from "next/link";
 import { useListPagination } from "@/app/hooks/useListPagination";
 import { useStatementWrite } from "@/app/hooks/useStatementWrite";
 import { teamLabel } from "@/app/utils/constants";
-import { formatCurrency, formatDateToJp } from "@/app/utils/formatter";
+import { confirmAction } from "@/app/utils/confirmAction";
+import {
+  formatCurrency,
+  formatDateToJp,
+  formatMonthLabel,
+} from "@/app/utils/formatter";
 import type { DoneRow } from "@/app/utils/supabase/statementImportData";
-import { setStatementItemsExcluded } from "@/app/utils/supabase/statementImports";
+import {
+  setStatementItemsExcluded,
+  unlinkStatementItem,
+} from "@/app/utils/supabase/statementImports";
 
 type Props = {
   rows: DoneRow[];
@@ -19,6 +27,24 @@ const StatementDoneList = ({ rows }: Props) => {
   const { run, isPending } = useStatementWrite();
   const { pagedItems, page, setPage, totalPages, showPagination } =
     useListPagination(rows, { initialPerPage: PAGE_SIZE });
+
+  const handleUnlink = async ({ item, link }: DoneRow) => {
+    if (!link) return;
+    const month = formatMonthLabel(link.month);
+    const confirmed = await confirmAction(
+      `明細「${item.payee}」と定期費用「${link.costName}」（${month}分）の結び付けを取り消し、取り込み箱に戻しますか？${
+        link.hasAdjustment
+          ? `\n${month}の実績額の修正は残ります。元に戻すときは、損益計算書の「実績額を修正」で直してください。`
+          : ""
+      }`,
+      { confirmLabel: "取り消す" },
+    );
+    if (!confirmed) return;
+    await run(
+      () => unlinkStatementItem(item.id),
+      "結び付けを取り消し、取り込み箱に戻しました。",
+    );
+  };
 
   if (rows.length === 0) {
     return (
@@ -32,7 +58,7 @@ const StatementDoneList = ({ rows }: Props) => {
     <div className="px-4 pb-8">
       <Text size="sm" c="dimmed" mb="md">
         承認した明細（新しい順に 300
-        件まで）と対象外にした明細です。承認済みの内容の修正・削除は経理追加収支で行います。経理追加収支を削除すると、明細は取り込み箱に戻ります。
+        件まで）と対象外にした明細です。経理追加収支に登録した内容の修正・削除は経理追加収支で行います。経理追加収支を削除すると、明細は取り込み箱に戻ります。
       </Text>
       <Paper withBorder radius="md" className="overflow-x-auto">
         <Table verticalSpacing="sm" className="whitespace-nowrap">
@@ -48,11 +74,14 @@ const StatementDoneList = ({ rows }: Props) => {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {pagedItems.map(({ item, entry }) => (
+            {pagedItems.map(({ item, entry, link }) => (
               <Table.Tr key={item.id}>
                 <Table.Td>
-                  <Badge color={entry ? "teal" : "gray"} variant="light">
-                    {entry ? "承認済み" : "対象外"}
+                  <Badge
+                    color={entry || link ? "teal" : "gray"}
+                    variant="light"
+                  >
+                    {entry || link ? "承認済み" : "対象外"}
                   </Badge>
                 </Table.Td>
                 <Table.Td>{item.sourceName}</Table.Td>
@@ -65,7 +94,9 @@ const StatementDoneList = ({ rows }: Props) => {
                 <Table.Td>
                   {entry
                     ? `${entry.description}（${entry.category}・${teamLabel(entry.team)}）`
-                    : "-"}
+                    : link
+                      ? `定期費用「${link.costName}」の ${formatMonthLabel(link.month)}分`
+                      : "-"}
                 </Table.Td>
                 <Table.Td>
                   {entry ? (
@@ -80,6 +111,15 @@ const StatementDoneList = ({ rows }: Props) => {
                       variant="light"
                     >
                       経理追加収支を開く
+                    </Button>
+                  ) : link ? (
+                    <Button
+                      size="xs"
+                      variant="default"
+                      disabled={isPending}
+                      onClick={() => handleUnlink({ item, entry, link })}
+                    >
+                      結び付けを取り消す
                     </Button>
                   ) : (
                     <Button
