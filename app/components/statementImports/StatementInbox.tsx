@@ -176,11 +176,22 @@ const StatementInbox = ({
       !problem &&
       warnings.length === 0 &&
       (isLink
-        ? !!link?.isReady && isSuggestedLink && !hasDifference
+        ? !!link?.isReady &&
+          isSuggestedLink &&
+          !hasDifference &&
+          // The closed figure may differ from the master the amount was compared with.
+          !isLinkMonthClosed
         : suggestion.basis === "past" &&
           !suggestion.previouslyExcluded &&
           suggestion.checks.length === 0);
     const isChecked = !problem && (checks[item.id] ?? isReady);
+    // Linking by mistake drops a real expense from the P&L, so a preselected link that is not certain has
+    // to be selected on its own, not through the header check box.
+    const needsOwnCheck =
+      isLink &&
+      !isReady &&
+      destinations[item.id] === undefined &&
+      linkEdits[item.id] === undefined;
     if (isLink && isChecked && cost && linkDraft.month) {
       claimedKeys.add(linkKey(cost.id, linkDraft.month));
     }
@@ -203,10 +214,13 @@ const StatementInbox = ({
       problem,
       isReady,
       isChecked,
+      needsOwnCheck,
     };
   });
   const checkedRows = viewRows.filter((row) => row.isChecked);
-  const selectableRows = viewRows.filter((row) => !row.problem);
+  const selectableRows = viewRows.filter(
+    (row) => !row.problem && (row.isChecked || !row.needsOwnCheck),
+  );
   const readyCount = viewRows.filter((row) => row.isReady).length;
   // Approval waits for the closed months; the DB rejects closed months anyway.
   const canApprove =

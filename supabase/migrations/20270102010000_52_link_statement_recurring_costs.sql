@@ -112,6 +112,8 @@ $$;
 -- p_links: [{item_id, tax_rate, recurring_cost_id, recurring_month, actual_amount, reason}].
 -- actual_amount (tax excluded) sets that month's actual amount; null leaves the P&L as it is, which is
 -- why a link is allowed in a closed month and an actual amount is not (MONTH_CLOSED).
+-- NOT_PAYMENT_MONTH: the recurring cost is not charged in that month (it was changed or deleted after the
+-- screen was opened), so an actual amount would have nothing to correct.
 CREATE OR REPLACE FUNCTION public.approve_statement_items(p_entries jsonb, p_links jsonb)
 RETURNS integer
 LANGUAGE plpgsql
@@ -138,6 +140,19 @@ BEGIN
     )
     ORDER BY l.recurring_cost_id, l.recurring_month
   LOOP
+    -- Same rule as isRecurringCostChargedInMonth. Locked so the master cannot change before the commit.
+    PERFORM 1 FROM public.recurring_costs c
+    WHERE c.id = v_link.recurring_cost_id
+      AND date_trunc('month', c.start_month) <= v_link.recurring_month
+      AND (c.end_month IS NULL OR v_link.recurring_month <= c.end_month)
+      AND ((extract(year FROM v_link.recurring_month) - extract(year FROM c.start_month)) * 12
+        + extract(month FROM v_link.recurring_month) - extract(month FROM c.start_month))::integer
+        % CASE c.payment_cycle WHEN 'quarterly' THEN 3 WHEN 'yearly' THEN 12 ELSE 1 END = 0
+    FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'NOT_PAYMENT_MONTH';
+    END IF;
+
     UPDATE public.statement_items s
     SET recurring_cost_id = v_link.recurring_cost_id,
       recurring_month = v_link.recurring_month,

@@ -106,8 +106,8 @@ const StatementLinkFields = ({
       {booked !== null && (
         <Text size="xs" mt={4} c={difference === 0 ? "dimmed" : "orange"}>
           {difference === 0
-            ? `損益計算書の ${formatCurrency(booked)}（税別）と一致します`
-            : `明細 ${formatCurrency(taxExcludedAmount(item.amount, draft.taxRate))}・損益計算書 ${formatCurrency(booked)}（税別）・差額 ${formatCurrency(difference)}`}
+            ? `定期費用の ${formatCurrency(booked)}（税別）と一致します`
+            : `明細 ${formatCurrency(taxExcludedAmount(item.amount, draft.taxRate))}・定期費用 ${formatCurrency(booked)}（税別）・差額 ${formatCurrency(difference)}`}
         </Text>
       )}
       {difference !== 0 && (

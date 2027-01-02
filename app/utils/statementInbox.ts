@@ -284,7 +284,12 @@ export const buildSuggestions = (
   items: InboxItem[],
   references: Pick<InboxReferences, "decisions" | "manualEntries">,
 ): Map<number, Suggestion> => {
-  const latest = latestDecisions(references.decisions, decisionKey);
+  // A payee can bill a recurring cost and other things; the draft of an entry follows the latter.
+  const latest = latestDecisions(
+    references.decisions.filter((decision) => !decision.link),
+    decisionKey,
+  );
+  const latestOfAll = latestDecisions(references.decisions, decisionKey);
   const manualEntries = indexManualEntries(references.manualEntries);
   // The same payee can also be paid from another card or account, so the payment method follows the
   // source.
@@ -337,8 +342,11 @@ export const buildSuggestions = (
         {
           draft,
           basis: decision?.entry ? "past" : manual ? "manual" : "none",
-          previouslyExcluded: !!decision && !decision.entry && !decision.link,
+          previouslyExcluded: !!decision && !decision.entry,
           checks: [
+            ...(latestOfAll.get(decisionKey(item))?.link
+              ? ["前回は定期費用に結び付けた支払先です"]
+              : []),
             ...(needsCheck ? [MONTH_CHECK] : []),
             ...(decision && isAmountAdjusted(decision)
               ? ["前回は税別の金額を直しています。金額を確認してください"]

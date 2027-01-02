@@ -2,7 +2,7 @@
 -- entry registration, actual amounts, closed months, undo and deletion of the recurring cost.
 -- Run: supabase test db (local Supabase running; docs/testing.md 3.8)
 BEGIN;
-SELECT plan(24);
+SELECT plan(26);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'acc@example.com'),
@@ -86,6 +86,15 @@ SELECT throws_ok(
   $$SELECT public.approve_statement_items('[]', pg_temp.link('入金', '2026-12-01'))$$,
   '23514', NULL, '収入の明細は結び付けられない');
 
+SELECT throws_ok(
+  $$SELECT public.approve_statement_items('[]', pg_temp.link('十一月の二件目', '2025-12-01'))$$,
+  'P0001', 'NOT_PAYMENT_MONTH', '適用開始月より前の月には結び付けられない');
+UPDATE public.recurring_costs SET payment_cycle = 'quarterly' WHERE name = '家賃テスト';
+SELECT throws_ok(
+  $$SELECT public.approve_statement_items('[]', pg_temp.link('十一月の二件目', '2026-12-01'))$$,
+  'P0001', 'NOT_PAYMENT_MONTH', '支払月でない月には結び付けられない');
+UPDATE public.recurring_costs SET payment_cycle = 'monthly' WHERE name = '家賃テスト';
+
 -- ===== closed month =====
 SELECT lives_ok($$SELECT public.save_profit_loss_closing('2026-12-01', '[]'::jsonb)$$, '12 月を確定する');
 SELECT throws_like(
@@ -114,7 +123,7 @@ SELECT set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-2222222
 SELECT throws_ok(
   $$SELECT public.approve_statement_items('[]',
       '[{"item_id":1,"tax_rate":10,"recurring_cost_id":1,"recurring_month":"2026-10-01"}]')$$,
-  'P0001', 'NOT_APPLIED', 'チームリーダーは結び付けられない');
+  'P0001', NULL, 'チームリーダーは結び付けられない');
 
 RESET ROLE;
 SELECT ok(

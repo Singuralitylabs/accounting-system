@@ -232,6 +232,27 @@ describe("buildLinkSuggestions", () => {
     ).toBeUndefined();
   });
 
+  it("金額だけで候補にした別の明細があっても、本来の明細は確認のみのままにする", () => {
+    const linked = cost({
+      linkedLines: [{ month: "2026-11", payee: "フドウサン" }],
+    });
+    const suggestions = buildLinkSuggestions(
+      [
+        item({ id: 1, payee: "別の店" }),
+        item({ id: 2, itemDate: "2026-12-27" }),
+      ],
+      {
+        decisions: [pastLink("2026-11-27", "2026-11")],
+        recurringCosts: [linked],
+      },
+    );
+    expect(suggestions.get(1)).toMatchObject({ basis: "amount" });
+    expect(suggestions.get(2)).toMatchObject({
+      month: "2026-12",
+      isReady: true,
+    });
+  });
+
   it("前回は経理追加収支に登録した支払先には、候補を出さない", () => {
     expect(suggest(item(), [cost()], [pastEntry()])).toBeUndefined();
   });

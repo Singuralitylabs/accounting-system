@@ -382,6 +382,29 @@ describe("StatementInbox", () => {
       expect(checkbox("フドウサン B")).toBeEnabled();
     });
 
+    it("確かでない候補は、見出しのチェックではまとめて選択しない", () => {
+      renderInbox(
+        [
+          row(1, "文具"),
+          row(2, "別の店", {
+            amount: 165000,
+            link: { basis: "amount", isReady: false },
+          }),
+        ],
+        [rent],
+      );
+      fireEvent.click(checkbox("文具"));
+      const selectAll = screen.getByRole("checkbox", {
+        name: "このページの明細をすべて選択",
+      });
+      fireEvent.click(selectAll);
+      expect(checkbox("文具")).toBeChecked();
+      expect(checkbox("別の店")).not.toBeChecked();
+      fireEvent.click(checkbox("別の店"));
+      expect(checkbox("別の店")).toBeChecked();
+      expect(selectAll).toBeChecked();
+    });
+
     it("返金や収入の明細では選べない", () => {
       const income = row(2, "入金");
       income.item.entryType = "income";

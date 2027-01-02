@@ -439,7 +439,7 @@ admin / accounting のみ SELECT。INSERT / UPDATE / DELETE のポリシーは�
 
 - `import_statement_items(p_source_id, p_file_name, p_items)`: 取り込み済みの明細を除いて追加し、件数と除いた行の位置を返す。取り込んだ人の氏名と連番を呼び出し側に決めさせないため SECURITY DEFINER とし、関数内でロールを判定する（`FORBIDDEN`）。1 件も増えなければ取り込みの記録も残さない。
 - `register_statement_items(p_items)`: 明細ごとに extra_entries へ 1 行追加して結び付ける（1 トランザクション）。SECURITY INVOKER で extra_entries の RLS と確定済みの月のロック（5.7・5.14）が適用される。明細の行をロックしてから状態を確認し、他の利用者が先に処理していれば `NOT_APPLIED` で全体を取り消す（二重登録を防ぐ）。画面からは次の関数を通して呼ぶ。
-- `approve_statement_items(p_entries, p_links)`: 取り込み箱の承認。`p_entries` を `register_statement_items` で登録し、`p_links` の明細を定期費用に結び付ける（1 トランザクション）。実績額の指定があれば `save_profit_loss_adjustment` を呼ぶため、確定済みの月は結び付けだけができ、実績額の変更は `MONTH_CLOSED` で全体を取り消す。SECURITY INVOKER。
+- `approve_statement_items(p_entries, p_links)`: 取り込み箱の承認。`p_entries` を `register_statement_items` で登録し、`p_links` の明細を定期費用に結び付ける（1 トランザクション）。実績額の指定があれば `save_profit_loss_adjustment` を呼ぶため、確定済みの月は結び付けだけができ、実績額の変更は `MONTH_CLOSED` で全体を取り消す。対象月が定期費用の支払月でなければ（画面を開いた後に変更・削除された場合）`NOT_PAYMENT_MONTH`。SECURITY INVOKER。
 
 ## 6. トリガー
 

@@ -192,14 +192,7 @@ describe("approveStatementItems", () => {
       },
       "同じ定期費用の同じ月",
     ],
-    [
-      {
-        message:
-          'violates foreign key constraint "statement_items_recurring_cost_id_fkey"',
-        code: "23503",
-      },
-      "定期費用が削除",
-    ],
+[{ message: "NOT_PAYMENT_MONTH", code: "P0001" }, "定期費用が変更"],
     [{ message: "fetch failed", code: "" }, "確認できませんでした"],
   ])("失敗の種類ごとに理由を伝える: %o", async (error, text) => {
     setup({ rpc: { error } });

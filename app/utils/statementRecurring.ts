@@ -76,7 +76,8 @@ export const nearestPaymentMonth = (
   );
 };
 
-// What the P&L of the month shows for the cost.
+// The cost of the month including a corrected actual amount. Equals the P&L except in a closed month
+// whose master was changed afterwards.
 export const bookedAmount = (cost: LinkableCost, month: string): number =>
   cost.price +
   (cost.adjustments.find((row) => row.month === month)?.amount ?? 0);
@@ -122,13 +123,17 @@ export const buildLinkSuggestions = (
     cost,
     name: payeeKey(cost.name),
   }));
-  // Includes the months suggested to earlier lines, so two months of one payee get a month each.
-  const linkedMonths = new Map(
-    recurringCosts.map((cost) => [
-      cost.id,
-      cost.linkedLines.map(({ month }) => month),
-    ]),
-  );
+  const linkedMonths = (): Map<number, string[]> =>
+    new Map(
+      recurringCosts.map((cost) => [
+        cost.id,
+        cost.linkedLines.map(({ month }) => month),
+      ]),
+    );
+  // Linked months plus those of earlier lines in `items`. settled takes only the certain ones, because
+  // the next month follows from it; taken is every month some line already has a claim to.
+  const settledMonths = linkedMonths();
+  const takenMonths = linkedMonths();
 
   const suggestFromPast = (
     item: InboxItem,
@@ -162,7 +167,7 @@ export const buildLinkSuggestions = (
       (past[0]?.link ? candidates[0] : undefined);
     if (!found) return null;
     const { cost, month, pastRate, matchedRate } = found;
-    const lastLinked = [...(linkedMonths.get(cost.id) ?? [])].sort().pop();
+    const lastLinked = [...(settledMonths.get(cost.id) ?? [])].sort().pop();
     const isNextMonth =
       !!lastLinked && nextPaymentMonth(cost, lastLinked) === month;
     return {
@@ -196,7 +201,7 @@ export const buildLinkSuggestions = (
       // An equal amount alone is no sign of a second payment of a settled month.
       candidates.find(
         ({ cost, month, rate }) =>
-          rate !== null && !linkedMonths.get(cost.id)?.includes(month),
+          rate !== null && !takenMonths.get(cost.id)?.includes(month),
       );
     if (!found) return null;
     return {
@@ -221,7 +226,9 @@ export const buildLinkSuggestions = (
         (past[0]?.entry ? null : suggestFromMaster(item));
       if (!suggestion) return;
       suggestions.set(item.id, suggestion);
-      linkedMonths.get(suggestion.recurringCostId)?.push(suggestion.month);
+      const { recurringCostId, month, isReady } = suggestion;
+      takenMonths.get(recurringCostId)?.push(month);
+      if (isReady) settledMonths.get(recurringCostId)?.push(month);
     });
   return suggestions;
 };

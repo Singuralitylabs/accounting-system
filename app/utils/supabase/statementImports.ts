@@ -18,7 +18,6 @@ import { isTaxRate, type StatementRegistration } from "../statementInbox";
 import type { StatementLink } from "../statementRecurring";
 import { createServerSupabase } from "./clients";
 import {
-  FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
   isMonthClosedError,
 } from "./errorCodes";
@@ -234,17 +233,17 @@ export const approveStatementItems = async ({
   if (isMonthClosedError(rpcError)) {
     return invalid(`${CLOSED_MONTH_LOCK_MESSAGE}（何も変更していません）`);
   }
-  // Another user linked that month, or deleted the recurring cost, in the meantime. extra_entries has
-  // foreign keys of its own (the manager), so the constraint name decides.
   if (
-    (rpcError.code === UNIQUE_VIOLATION ||
-      rpcError.code === FOREIGN_KEY_VIOLATION) &&
-    rpcError.message.includes("statement_items_recurring")
+    rpcError.code === UNIQUE_VIOLATION &&
+    rpcError.message.includes("statement_items_recurring_key")
   ) {
     return invalid(
-      rpcError.code === UNIQUE_VIOLATION
-        ? "同じ定期費用の同じ月に結び付け済みの明細があるため、何も変更しませんでした。最新の内容を表示します。"
-        : "選択した定期費用が削除されているため、何も変更しませんでした。最新の内容を表示します。",
+      "同じ定期費用の同じ月に結び付け済みの明細があるため、何も変更しませんでした。最新の内容を表示します。",
+    );
+  }
+  if (rpcError.message.includes("NOT_PAYMENT_MONTH")) {
+    return invalid(
+      "選択した定期費用が変更または削除されているため、何も変更しませんでした。最新の内容を表示します。",
     );
   }
   console.error("明細の承認に失敗しました:", rpcError);
