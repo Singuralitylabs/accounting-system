@@ -317,6 +317,15 @@ describe("buildSuggestions", () => {
     expect(result.draft.team).toBe("事務局");
   });
 
+  it("前回の登録が旧分類「その他経費」なら「その他」を提案する", () => {
+    const result = suggest(item(), {
+      decisions: [
+        decision({ entry: { ...pastEntry, category: "その他経費" } }),
+      ],
+    });
+    expect(result.draft.category).toBe("その他");
+  });
+
   it("初めての支払先は分類・チーム・責任者を空のままにし、税率は 10% で計算する", () => {
     const result = suggest(item());
     expect(result.basis).toBe("none");

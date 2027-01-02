@@ -694,8 +694,8 @@ describe("表示タイトルを絞って取得しても損益計算書の表示�
     expect(matter10.displayTitle).toBe("タイトル1");
     expect(matter10.businesses[0].displayTitle).toBe("タイトル6");
     expect(matter10.costs[0].displayTitle).toBe("タイトル11");
-    const recurringTitles = scoped.recurringCostByItem.flatMap((item) =>
-      item.details.map((line) => line.displayTitle),
+    const recurringTitles = scoped.adminCostByItem.flatMap((item) =>
+      item.recurringCosts.map((line) => line.displayTitle),
     );
     expect(recurringTitles.sort()).toEqual(["タイトル12", "タイトル13"]);
     const diffs = [

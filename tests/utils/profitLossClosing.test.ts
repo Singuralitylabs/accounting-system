@@ -217,9 +217,12 @@ describe("確定明細への変換と再構成（Issue #148）", () => {
           businesses: m.businesses.map((b) => ({ ...b, adjustment: null })),
           costs: m.costs.map((c) => ({ ...c, adjustment: null })),
         })),
-        recurringCostByItem: report.recurringCostByItem.map((item) => ({
+        adminCostByItem: report.adminCostByItem.map((item) => ({
           ...item,
-          details: item.details.map((d) => ({ ...d, adjustment: null })),
+          recurringCosts: item.recurringCosts.map((d) => ({
+            ...d,
+            adjustment: null,
+          })),
         })),
       });
       expect(strip(closed)).toEqual(strip(live));
@@ -253,6 +256,9 @@ describe("確定明細への変換と再構成（Issue #148）", () => {
       grossProfit: 25000,
     });
     expect(closed.extraExpense.total).toBe(4000);
+    expect(
+      closed.adminCostByItem.find((row) => row.item === "交通費"),
+    ).toMatchObject({ amount: 4000, recurringCosts: [] });
     expect(closed.adminCostTotal).toBe(closed.recurringCostTotal + 4000);
     expect(closed.grossProfitTotal).toBe(live.grossProfitTotal);
     expect(closed.adminCostTotal).toBe(live.adminCostTotal);

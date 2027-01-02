@@ -25,7 +25,7 @@ const DynamicExtraEntries = async ({ monthParam }: Props = {}) => {
   ] = await Promise.all([
     getExtraEntryList(initialMonth),
     getSelectOptions("extra_income_category"),
-    getSelectOptions("extra_expense_category"),
+    getSelectOptions("item"),
     getSelectOptions("payment_method"),
     getSelectOptions("team"),
     getAllUserInfo(),

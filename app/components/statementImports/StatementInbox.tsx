@@ -38,6 +38,7 @@ import {
   validateDraft,
   type InboxDraft,
 } from "@/app/utils/statementInbox";
+import { withCurrent } from "@/app/utils/selectData";
 import type {
   InboxRow,
   StatementSource,
@@ -66,10 +67,6 @@ const TAX_RATE_OPTIONS = TAX_RATES.map((rate) => ({
   value: String(rate),
   label: TAX_RATE_LABELS[rate],
 }));
-
-// Suggested values that are no longer active options stay selectable.
-const withCurrent = (options: string[], current: string | null | undefined) =>
-  current && !options.includes(current) ? [...options, current] : options;
 
 const StatementInbox = ({
   rows,

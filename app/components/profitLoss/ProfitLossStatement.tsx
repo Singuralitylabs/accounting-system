@@ -68,10 +68,9 @@ export const resolveBreakdownTab = (
 // Expandable row keys. Item names are user master values, hence the type prefix.
 const GROSS_MATTER_KEY = "gross:matter";
 const GROSS_EXTRA_KEY = "gross:extra";
-const ADMIN_EXTRA_KEY = "admin:extra";
 const GROSS_STRIPE_KEY = "gross:stripe";
 const ADMIN_STRIPE_KEY = "admin:stripe";
-const recurringRowKey = (item: string) => `recurring:${item}`;
+const adminItemRowKey = (item: string) => `admin-item:${item}`;
 
 // Body of the "revenue X - cost Y" note (no parentheses); null cost (income entry without expense) shows revenue only. Shared by heading, category and line rows for consistent format.
 const revenueCostText = (
@@ -211,13 +210,12 @@ const ProfitLossStatement = ({
   const { expandedRows, toggleRow, expandAll, collapseAll } = useExpandedRows([
     GROSS_MATTER_KEY,
   ]);
-  // Income entries show under gross profit, expense entries under admin cost; splitting is done in splitExtraEntries, so this only displays.
+  // Income entries show under gross profit, expense entries in their admin cost item; splitting is done in profitLossLogic, so this only displays.
   const incomeExtraEntries = report.extraIncome.entries;
-  const expenseExtraEntries = report.extraExpense.entries;
   // Single source for whether rows are expandable, used for both rendering and the bulk toggle keys (so fixing one side cannot break bulk toggle).
   const canExpandMatter = report.categoryBreakdown.length > 0;
   const hasIncomeExtra = incomeExtraEntries.length > 0;
-  const hasExpenseExtra = expenseExtraEntries.length > 0;
+  const hasExpenseExtra = report.extraExpense.entries.length > 0;
   const stripeRevenueTargets = report.stripe.byTarget.filter(
     (target) => target.sales !== 0 || target.refunds !== 0,
   );
@@ -230,10 +228,9 @@ const ProfitLossStatement = ({
     ...(canExpandMatter ? [GROSS_MATTER_KEY] : []),
     ...(hasIncomeExtra ? [GROSS_EXTRA_KEY] : []),
     ...(hasStripeRevenue ? [GROSS_STRIPE_KEY] : []),
-    ...report.recurringCostByItem.map((breakdown) =>
-      recurringRowKey(breakdown.item),
+    ...report.adminCostByItem.map((breakdown) =>
+      adminItemRowKey(breakdown.item),
     ),
-    ...(hasExpenseExtra ? [ADMIN_EXTRA_KEY] : []),
     ...(hasStripeFee ? [ADMIN_STRIPE_KEY] : []),
   ];
   // Rendered in the table header from md up and above the table below md.
@@ -569,8 +566,8 @@ const ProfitLossStatement = ({
               </Table.Td>
               <Table.Td />
             </Table.Tr>
-            {report.recurringCostByItem.map((breakdown) => {
-              const rowKey = recurringRowKey(breakdown.item);
+            {report.adminCostByItem.map((breakdown) => {
+              const rowKey = adminItemRowKey(breakdown.item);
               const isExpanded = expandedRows.has(rowKey);
               return (
                 <Fragment key={rowKey}>
@@ -581,7 +578,7 @@ const ProfitLossStatement = ({
                     onToggle={() => toggleRow(rowKey)}
                   />
                   {isExpanded &&
-                    breakdown.details.map((detail) => (
+                    breakdown.recurringCosts.map((detail) => (
                       <Table.Tr
                         key={`${rowKey}-detail-${detail.recurringCostId}`}
                         className="bg-gray-50"
@@ -651,29 +648,18 @@ const ProfitLossStatement = ({
                         </Table.Td>
                       </Table.Tr>
                     ))}
+                  {isExpanded &&
+                    breakdown.extraEntries.map((entry) => (
+                      <BreakdownDetailRow
+                        key={`${rowKey}-extra-${entry.extraEntryId}`}
+                        label={entry.description}
+                        note={`（経理追加収支 / ${teamLabel(entry.team)} / ${formatDateToJp(entry.entryDate)}）`}
+                        amount={entry.expenseAmount ?? 0}
+                      />
+                    ))}
                 </Fragment>
               );
             })}
-
-            {hasExpenseExtra && (
-              <>
-                <BreakdownHeadingRow
-                  label="経理追加収支（支出）"
-                  amount={report.extraExpense.total}
-                  isExpanded={expandedRows.has(ADMIN_EXTRA_KEY)}
-                  onToggle={() => toggleRow(ADMIN_EXTRA_KEY)}
-                />
-                {expandedRows.has(ADMIN_EXTRA_KEY) &&
-                  expenseExtraEntries.map((entry) => (
-                    <BreakdownDetailRow
-                      key={`extra-expense-${entry.extraEntryId}`}
-                      label={entry.description}
-                      note={`（${extraEntryAttributes(entry)}）`}
-                      amount={entry.expenseAmount ?? 0}
-                    />
-                  ))}
-              </>
-            )}
 
             {hasStripeFee && (
               <>

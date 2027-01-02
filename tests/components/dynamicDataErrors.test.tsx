@@ -179,7 +179,7 @@ describe("Dynamic* サーバコンポーネントの取得エラー", () => {
       expect(html).toContain("案件・費用で使う項目");
       expect(html).toContain("項目の種類");
       expect(html).not.toContain("取得に失敗しました");
-      expect(getSelectOptions).toHaveBeenCalledTimes(6);
+      expect(getSelectOptions).toHaveBeenCalledTimes(5);
     });
 
     it("選択肢の取得に失敗しても throw せず、失敗した種類のパネルの中にエラーを表示する", async () => {
